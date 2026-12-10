@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { fetchLiveMarketPrice } from './priceApi';
+import { fetchLiveMarketPrice, getAutoDailyNewsVN } from './priceApi';
 
 function getAutoSessionVN() {
   const vnTime = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
@@ -14,7 +14,6 @@ function getTimeVN() {
   return new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
 }
 
-const NEWS_LIST = ['Không tin mạnh', 'CPI Mỹ (19:30)', 'Non-Farm (19:30)', 'Thất nghiệp (19:30)', 'PMI Mỹ (20:45)', 'Tồn kho Dầu (21:30)', 'FED (01:00)'];
 const CHIP_CSS = { background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.4)', color: '#f3e5ab', borderRadius: '99px', padding: '3px 9px', fontSize: '0.72rem', whiteSpace: 'nowrap', cursor: 'pointer' };
 
 export default function App() {
@@ -25,7 +24,8 @@ export default function App() {
   const [session, setSession] = useState(getAutoSessionVN);
   const [balance, setBalance] = useState('1000');
   const [risk, setRisk] = useState('1');
-  const [note, setNote] = useState('');
+  const [dailyNews, setDailyNews] = useState(getAutoDailyNewsVN);
+  const [note, setNote] = useState(() => getAutoDailyNewsVN().text);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
@@ -43,12 +43,14 @@ export default function App() {
 
   useEffect(() => {
     setSession(getAutoSessionVN());
+    const newsInfo = getAutoDailyNewsVN();
+    setDailyNews(newsInfo);
+    setNote(newsInfo.text);
     refreshPrice(symbol);
   }, [symbol, refreshPrice]);
 
   const addNews = (item) => {
-    if (item === 'Không tin mạnh') return setNote('Không có tin đỏ mạnh');
-    setNote((prev) => (!prev || prev === 'Không có tin đỏ mạnh' ? `Tin: ${item}` : prev.includes(item) ? prev : `${prev} | ${item}`));
+    setNote((prev) => (!prev || prev.startsWith('Không có tin') ? `Tin: ${item}` : prev.includes(item) ? prev : `${prev} | ${item}`));
   };
 
   const handleAnalyze = async () => {
@@ -68,7 +70,7 @@ export default function App() {
 
     const riskUsd = ((Number(balance) || 1000) * (Number(risk) || 1)) / 100;
     const clock = getTimeVN();
-    const prompt = `Chuyên gia Sniper MT5 sàn XM. Mã: ${symbol} | Giá hiện tại: ${activePrice || 'Tự cập nhật'} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Vốn: $${balance} (Rủi ro $${riskUsd}) | Tin tức: ${note || 'Không'}. Bám sát giá ${activePrice} để tính Entry, SL, TP1/TP2. Nếu sắp ra tin mạnh trong 30p tới so với ${clock}, cảnh báo ĐỨNG NGOÀI.
+    const prompt = `Chuyên gia Sniper MT5 sàn XM. Mã: ${symbol} | Giá hiện tại: ${activePrice || 'Tự cập nhật'} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Vốn: $${balance} (Rủi ro $${riskUsd}) | Tin tức: ${note}. Bám sát giá ${activePrice} để tính Entry, SL, TP1/TP2. Nếu sắp ra tin mạnh trong 30p tới so với ${clock}, cảnh báo ĐỨNG NGOÀI.
 TRẢ LỜI ĐÚNG 6 DÒNG NGẮN GỌN CHO ĐIỆN THOẠI:
 • MÃ / LỆNH: ${symbol} — [BUY / SELL / ĐỨNG NGOÀI]
 • ENTRY: [Vùng giá quanh ${activePrice}]
@@ -156,13 +158,15 @@ TRẢ LỜI ĐÚNG 6 DÒNG NGẮN GỌN CHO ĐIỆN THOẠI:
           </div>
           <div className="form-group" style={{ marginBottom: '8px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-              <label style={{ marginBottom: 0 }}>Tin tức & Giờ ra tin (VN)</label>
-              {note && <span onClick={() => setNote('')} style={{ fontSize: '0.72rem', color: '#ef4444', cursor: 'pointer', fontWeight: 600 }}>Xóa</span>}
+              <label style={{ marginBottom: 0 }}>Lịch tin tức hôm nay (VN)</label>
+              <span onClick={() => setNote(getAutoDailyNewsVN().text)} style={{ fontSize: '0.72rem', color: '#d4af37', cursor: 'pointer', fontWeight: 600 }}>Mặc định</span>
             </div>
-            <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '4px' }}>
-              {NEWS_LIST.map((item) => (<button key={item} type="button" onClick={() => addNews(item)} style={CHIP_CSS}>+ {item}</button>))}
-            </div>
-            <input type="text" className="form-control" placeholder="Chọn tin bên trên hoặc nhập giờ ra tin..." value={note} onChange={(e) => setNote(e.target.value)} />
+            {dailyNews.hasNews && dailyNews.list.length > 0 && (
+              <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '4px' }}>
+                {dailyNews.list.map((item) => (<button key={item} type="button" onClick={() => addNews(item)} style={CHIP_CSS}>+ {item}</button>))}
+              </div>
+            )}
+            <input type="text" className="form-control" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
           <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>{loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}</button>
           {error && <div className="error-banner">{error}</div>}
