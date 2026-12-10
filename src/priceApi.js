@@ -97,4 +97,3 @@ export async function fetchLiveMarketPrice(selectedSymbol) {
 
   throw new Error('Không hỗ trợ mã này');
 }
-
