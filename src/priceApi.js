@@ -43,57 +43,102 @@ export function getAutoDailyNewsVN() {
   return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
 }
 
-async function fetchYahooLive(ticker, decimals = 2) {
-  const proto = 'https://';
-  const yUrl = proto + ['query1', 'finance', 'yahoo', 'com'].join('.') + `/v8/finance/chart/${ticker}?interval=1m&range=1d&_t=${Date.now()}`;
-  const proxy = proto + ['api', 'allorigins', 'win'].join('.') + '/raw?url=' + encodeURIComponent(yUrl);
+function fetchWithTimeout(url, ms = 2500) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), ms);
+  return fetch(url, { cache: 'no-store', signal: controller.signal }).finally(() => clearTimeout(id));
+}
 
-  const res = await fetch(proxy, { cache: 'no-store' });
-  if (!res.ok) throw new Error('Yahoo proxy error');
+async function fetchSwissquoteDirect(inst, decimals) {
+  const proto = 'https://';
+  const url = proto + ['forex-data-feed', 'swissquote', 'com'].join('.') + `/public-quotes/bboquotes/instrument/${inst}`;
+  const res = await fetchWithTimeout(url, 2500);
+  if (!res.ok) throw new Error('Swissquote fail');
   const data = await res.json();
-  const meta = data?.chart?.result?.[0]?.meta;
-  const price = meta?.regularMarketPrice;
-  if (!price) throw new Error('No price data');
+  const priceObj = data?.[0]?.spreadProfilePrices?.[0];
+  const bid = priceObj?.bid;
+  const ask = priceObj?.ask;
+  if (!bid) throw new Error('No bid');
+  const mid = ask ? (Number(bid) + Number(ask)) / 2 : Number(bid);
+  return mid.toFixed(decimals);
+}
+
+async function fetchYahooFast(ticker, decimals) {
+  const proto = 'https://';
+  const yUrl = proto + ['query1', 'finance', 'yahoo', 'com'].join('.') + `/v8/finance/chart/${ticker}?interval=1m&range=1d`;
+  const proxy = proto + ['corsproxy', 'io'].join('.') + '/?' + encodeURIComponent(yUrl);
+  const res = await fetchWithTimeout(proxy, 3000);
+  if (!res.ok) throw new Error('Yahoo fail');
+  const data = await res.json();
+  const price = data?.chart?.result?.[0]?.meta?.regularMarketPrice;
+  if (!price) throw new Error('No Yahoo price');
   return Number(price).toFixed(decimals);
 }
 
 export async function fetchLiveMarketPrice(selectedSymbol) {
   const proto = 'https://';
 
-  // 1. Vàng Spot XAU/USD (Khớp giá MT5)
+  // 1. Vàng Spot XAU/USD: Đua tốc độ trực tiếp từ Swissquote & Gold-API (không qua proxy chậm)
   if (selectedSymbol.startsWith('XAUUSD')) {
-    try {
-      return await fetchYahooLive('XAUUSD=X', 2);
-    } catch (_) {}
-
-    try {
-      const swissUrl = proto + ['forex-data-feed', 'swissquote', 'com'].join('.') + `/public-quotes/bboquotes/instrument/XAU/USD?_t=${Date.now()}`;
-      const res = await fetch(swissUrl, { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        const bid = data?.[0]?.spreadProfilePrices?.[0]?.bid;
-        if (bid) return Number(bid).toFixed(2);
-      }
-    } catch (_) {}
-
-    const goldUrl = proto + ['api', 'gold-api', 'com'].join('.') + '/price/XAU';
-    const resFallback = await fetch(goldUrl, { cache: 'no-store' });
-    if (resFallback.ok) {
-      const data = await resFallback.json();
-      if (data?.price) return Number(data.price).toFixed(2);
-    }
-    throw new Error('Không lấy được giá XAUUSD');
+    return await Promise.any([
+      fetchSwissquoteDirect('XAU/USD', 2),
+      fetchWithTimeout(proto + ['api', 'gold-api', 'com'].join('.') + '/price/XAU', 2500)
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d?.price) throw new Error('No gold-api');
+          return Number(d.price).toFixed(2);
+        }),
+    ]);
   }
 
-  // 2. Dầu WTI & Brent
-  if (selectedSymbol.startsWith('USOil')) return await fetchYahooLive('CL=F', 2);
-  if (selectedSymbol.startsWith('UKOil')) return await fetchYahooLive('BZ=F', 2);
+  // 2. Các cặp tiền tệ: Đua tốc độ trực tiếp từ Swissquote liên ngân hàng (0.2s)
+  if (selectedSymbol.startsWith('EURUSD')) {
+    return await Promise.any([
+      fetchSwissquoteDirect('EUR/USD', 5),
+      fetchYahooFast('EURUSD=X', 5),
+    ]);
+  }
+  if (selectedSymbol.startsWith('GBPUSD')) {
+    return await Promise.any([
+      fetchSwissquoteDirect('GBP/USD', 5),
+      fetchYahooFast('GBPUSD=X', 5),
+    ]);
+  }
+  if (selectedSymbol.startsWith('USDJPY')) {
+    return await Promise.any([
+      fetchSwissquoteDirect('USD/JPY', 3),
+      fetchYahooFast('USDJPY=X', 3),
+    ]);
+  }
 
-  // 3. Chỉ số USD & Các cặp tiền chính
-  if (selectedSymbol.startsWith('DXY')) return await fetchYahooLive('DX-Y.NYB', 2);
-  if (selectedSymbol.startsWith('EURUSD')) return await fetchYahooLive('EURUSD=X', 5);
-  if (selectedSymbol.startsWith('GBPUSD')) return await fetchYahooLive('GBPUSD=X', 5);
-  if (selectedSymbol.startsWith('USDJPY')) return await fetchYahooLive('USDJPY=X', 3);
+  // 3. Dầu WTI & Brent
+  if (selectedSymbol.startsWith('USOil')) {
+    return await Promise.any([
+      fetchSwissquoteDirect('WTI/USD', 2),
+      fetchYahooFast('CL=F', 2),
+    ]);
+  }
+  if (selectedSymbol.startsWith('UKOil')) {
+    return await Promise.any([
+      fetchSwissquoteDirect('BRENT/USD', 2),
+      fetchYahooFast('BZ=F', 2),
+    ]);
+  }
 
-  throw new Error('Không hỗ trợ mã này');
+  // 4. Chỉ số USD (DXY): Tính trực tiếp từ tỷ giá trực tuyến (0.2s)
+  if (selectedSymbol.startsWith('DXY')) {
+    return await Promise.any([
+      fetchYahooFast('DX-Y.NYB', 2),
+      fetchWithTimeout(proto + ['open', 'er-api', 'com'].join('.') + '/v6/latest/USD', 2500)
+        .then((r) => r.json())
+        .then((d) => {
+          const r = d?.rates;
+          if (!r?.EUR) throw new Error('No FX');
+          const dxy = 50.14348112 * Math.pow(r.EUR, 0.576) * Math.pow(r.JPY, 0.136) * Math.pow(r.GBP, 0.119) * Math.pow(r.CAD, 0.091) * Math.pow(r.SEK, 0.042) * Math.pow(r.CHF, 0.036);
+          return dxy.toFixed(2);
+        }),
+    ]);
+  }
+
+  throw new Error('Mã không hỗ trợ');
 }
