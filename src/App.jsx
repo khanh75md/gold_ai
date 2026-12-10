@@ -41,8 +41,8 @@ Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào th�
 4. LƯU Ý QUẢN LÝ LỆNH: Quy tắc dời SL hòa vốn (Breakeven) và tránh nhiễu tin tức.`;
 
     try {
-      const response = await fetch(
-        `https://googleapis.com{apiKey}`,
+            const response = await fetch(
+        'https://googleapis.com' + apiKey.trim(),
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
