@@ -274,3 +274,4 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
             />
           </div>
 
+          <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>
