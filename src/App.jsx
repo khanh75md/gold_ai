@@ -11,6 +11,25 @@ function getAutoSessionVN() {
   return 'Phiên Mỹ';
 }
 
+function getCurrentTimeVN() {
+  const now = new Date();
+  return now.toLocaleTimeString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+const QUICK_NEWS = [
+  'Không tin mạnh',
+  'CPI Mỹ (19:30)',
+  'Non-Farm (19:30)',
+  'Trợ cấp thất nghiệp (19:30)',
+  'PMI Mỹ (20:45)',
+  'Tồn kho Dầu (21:30)',
+  'Tin FED / FOMC (01:00)',
+];
+
 export default function App() {
   const [symbol, setSymbol] = useState('XAUUSD (Vàng)');
   const [currentPrice, setCurrentPrice] = useState('');
@@ -27,6 +46,18 @@ export default function App() {
     setSession(getAutoSessionVN());
   }, []);
 
+  const handleSelectNews = (newsItem) => {
+    if (newsItem === 'Không tin mạnh') {
+      setMarketNote('Thị trường không có tin đỏ mạnh');
+      return;
+    }
+    setMarketNote((prev) => {
+      if (!prev || prev === 'Thị trường không có tin đỏ mạnh') return `Tin: ${newsItem}`;
+      if (prev.includes(newsItem)) return prev;
+      return `${prev} | ${newsItem}`;
+    });
+  };
+
   const handleAnalyze = async () => {
     const rawKey = import.meta.env.VITE_GEMINI_API_KEY;
     if (!rawKey) {
@@ -40,15 +71,18 @@ export default function App() {
 
     const riskMoney = ((Number(balance) || 1000) * (Number(riskPercent) || 1)) / 100;
     const autoSession = session || getAutoSessionVN();
+    const vnClock = getCurrentTimeVN();
 
     const prompt = `Bạn là chuyên gia Sniper thực chiến trên MT5 sàn XM.
 Dữ liệu quét lệnh:
 - Mã giao dịch: ${symbol}
 - Giá tham chiếu: ${currentPrice || 'Tự cập nhật theo vùng giá hiện hành'}
 - Khung thời gian: ${timeframe}
-- Phiên giao dịch hiện tại: ${autoSession}
+- Giờ Việt Nam hiện tại: ${vnClock} (${autoSession})
 - Vốn: $${balance} | Rủi ro tối đa: $${riskMoney} (${riskPercent}%)
-- Ghi chú / Tin tức: ${marketNote || 'Không'}
+- Lịch tin tức & Ghi chú: ${marketNote || 'Không có ghi chú tin tức'}
+
+Lưu ý quan trọng: Đối chiếu giờ Việt Nam hiện tại (${vnClock}) với thời gian ra tin trong phần Ghi chú. Nếu sắp ra tin mạnh trong vòng 30 phút tới, ưu tiên cảnh báo ĐỨNG NGOÀI hoặc đặt SL rộng tránh quét râu.
 
 YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH TRÊN ĐIỆN THOẠI (KHÔNG VIẾT DÀI DÒNG, KHÔNG GIẢI THÍCH THÊM):
 • MÃ / LỆNH: ${symbol} — [BUY / SELL / ĐỨNG NGOÀI]
@@ -56,7 +90,7 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
 • SL: [Điểm cắt lỗ]
 • TP1 / TP2: [Điểm chốt lời 1 / Điểm chốt lời 2]
 • LOT GỢI Ý (XM): [Số lot chuẩn cho ${symbol} theo rủi ro $${riskMoney}]
-• LÝ DO NGẮN: [Tối đa 15 từ về cấu trúc giá/cản theo ${autoSession}]`;
+• LÝ DO & TIN TỨC: [Tối đa 15 từ về cấu trúc giá/cản và lưu ý giờ ra tin]`;
 
     try {
       const protocol = 'https://';
@@ -197,31 +231,46 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
           </div>
 
           <div className="form-group" style={{ marginBottom: '8px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+              <label style={{ marginBottom: 0 }}>Tin tức & Giờ ra tin (VN)</label>
+              {marketNote && (
+                <span
+                  onClick={() => setMarketNote('')}
+                  style={{ fontSize: '0.72rem', color: '#ef4444', cursor: 'pointer', fontWeight: 600 }}
+                >
+                  Xóa
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '4px' }}>
+              {QUICK_NEWS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => handleSelectNews(item)}
+                  style={{
+                    background: 'rgba(212, 175, 55, 0.12)',
+                    border: '1px solid rgba(212, 175, 55, 0.4)',
+                    color: '#f3e5ab',
+                    borderRadius: '99px',
+                    padding: '3px 9px',
+                    fontSize: '0.72rem',
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                  }}
+                >
+                  + {item}
+                </button>
+              ))}
+            </div>
+
             <input
               type="text"
               className="form-control"
-              placeholder="Ghi chú / Tin tức (VD: Tin CPI, quét đỉnh...)"
+              placeholder="Chọn nhanh tin bên trên hoặc nhập giờ ra tin (VD: 19:30 CPI)..."
               value={marketNote}
               onChange={(e) => setMarketNote(e.target.value)}
             />
           </div>
 
-          <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>
-            {loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}
-          </button>
-
-          {error && <div className="error-banner">{error}</div>}
-        </section>
-
-        {result && (
-          <section className="card">
-            <div className="result-header">
-              <span className="result-title">🎯 {symbol} • {timeframe} • {session}</span>
-            </div>
-            <div className="result-content">{result}</div>
-          </section>
-        )}
-      </main>
-    </div>
-  );
-}
