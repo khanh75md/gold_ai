@@ -44,7 +44,7 @@ Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào th�
     try {
       const protocol = 'https://';
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-      const path = '/v1beta/models/gemini-2.5-flash:generateContent';
+      const path = '/v1beta/models/gemini-3.5-flash-lite:generateContent';
       const endpoint = protocol + host + path + '?key=' + encodeURIComponent(apiKey);
 
       const response = await fetch(endpoint, {
