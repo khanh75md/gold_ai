@@ -4,7 +4,6 @@ function getAutoSessionVN() {
   const now = new Date();
   const vnTime = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
   const hour = vnTime.getHours();
-
   if (hour >= 6 && hour < 14) return 'Phiên Á';
   if (hour >= 14 && hour < 19) return 'Phiên Âu';
   if (hour >= 19 && hour < 23) return 'Giao phiên Âu-Mỹ';
@@ -90,7 +89,6 @@ async function fetchLiveMarketPrice(selectedSymbol) {
       }
     }
   }
-
   throw new Error('Không lấy được tỷ giá');
 }
 
@@ -172,11 +170,9 @@ Dữ liệu quét lệnh:
 - Vốn: $${balance} | Rủi ro tối đa: $${riskMoney} (${riskPercent}%)
 - Lịch tin tức & Ghi chú: ${marketNote || 'Không có ghi chú tin tức'}
 
-Lưu ý quan trọng:
-1. Bám sát tuyệt đối mức giá thị trường hiện tại (${activePrice}) để tính vùng Entry, SL, TP1, TP2 hợp lý.
-2. Đối chiếu giờ Việt Nam hiện tại (${vnClock}) với thời gian ra tin trong phần Ghi chú. Nếu sắp ra tin mạnh trong vòng 30 phút tới, ưu tiên cảnh báo ĐỨNG NGOÀI hoặc đặt SL rộng tránh quét râu.
+Lưu ý: Bám sát tuyệt đối giá thị trường hiện tại (${activePrice}) để tính Entry, SL, TP1, TP2. Nếu sắp ra tin mạnh trong vòng 30 phút tới so với giờ VN (${vnClock}), ưu tiên cảnh báo ĐỨNG NGOÀI hoặc SL rộng.
 
-YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH TRÊN ĐIỆN THOẠI (KHÔNG VIẾT DÀI DÒNG, KHÔNG GIẢI THÍCH THÊM):
+YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH TRÊN ĐIỆN THOẠI (KHÔNG VIẾT DÀI DÒNG):
 • MÃ / LỆNH: ${symbol} — [BUY / SELL / ĐỨNG NGOÀI]
 • ENTRY: [Vùng giá vào lệnh quanh ${activePrice}]
 • SL: [Điểm cắt lỗ]
@@ -201,10 +197,7 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.3,
-              maxOutputTokens: 250,
-            },
+            generationConfig: { temperature: 0.3, maxOutputTokens: 250 },
           }),
         });
 
@@ -215,16 +208,11 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
           if (outputText) break;
         } else {
           lastError = data.error?.message || `Lỗi HTTP ${response.status}`;
-          if (response.status !== 503 && response.status !== 429) {
-            throw new Error(lastError);
-          }
+          if (response.status !== 503 && response.status !== 429) throw new Error(lastError);
         }
       }
 
-      if (!outputText) {
-        throw new Error(lastError || 'Máy chủ Google đang bận, thử lại sau vài giây.');
-      }
-
+      if (!outputText) throw new Error(lastError || 'Máy chủ Google đang bận, thử lại sau vài giây.');
       setResult(String(outputText).trim());
     } catch (err) {
       setError(`Lỗi: ${err?.message || String(err)}`);
@@ -264,7 +252,7 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
             </div>
 
             <div className="form-group">
-              <label>Khung / Phiên (Tự động)</label>
+              <label>Khung / Phiên</label>
               <div style={{ display: 'flex', gap: '4px' }}>
                 <select className="form-control" style={{ padding: '8px 4px' }} value={timeframe} onChange={(e) => setTimeframe(e.target.value)}>
                   <option value="M5">M5</option>
@@ -272,3 +260,6 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
                   <option value="H1">H1</option>
                   <option value="H4">H4</option>
                 </select>
+                <select className="form-control" style={{ padding: '8px 4px' }} value={session} onChange={(e) => setSession(e.target.value)}>
+                  <option value="Phiên Á">Á</option>
+                  <option value="Phiên Âu">Âu</option>
