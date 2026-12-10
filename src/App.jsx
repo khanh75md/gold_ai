@@ -12,13 +12,6 @@ export default function App() {
   const [error, setError] = useState('');
 
   const handleAnalyze = async () => {
-    const rawKey = import.meta.env.VITE_GEMINI_API_KEY;
-    if (!rawKey) {
-      setError('Thiếu khóa API: Vui lòng thêm biến VITE_GEMINI_API_KEY trong Settings -> Environment Variables trên Vercel rồi Redeploy.');
-      return;
-    }
-
-    const apiKey = rawKey.trim();
     setLoading(true);
     setError('');
 
@@ -42,37 +35,19 @@ Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào th�
 4. LƯU Ý QUẢN LÝ LỆNH: Quy tắc dời SL hòa vốn (Breakeven) và tránh nhiễu tin tức.`;
 
     try {
-      const subDomain = 'generativelanguage';
-      const domain = 'googleapis.com';
-      const apiPath = '/v1beta/models/gemini-2.5-flash:generateContent';
-      const endpoint = `https://${subDomain}.${domain}${apiPath}?key=${encodeURIComponent(apiKey)}`;
-
-      const response = await fetch(endpoint, {
+      const response = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.4,
-          },
-        }),
+        body: JSON.stringify({ prompt }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        const errMsg = typeof data.error?.message === 'string' 
-          ? data.error.message 
-          : JSON.stringify(data.error || `Lỗi HTTP ${response.status}`);
-        throw new Error(errMsg);
+        throw new Error(data.error || `Lỗi máy chủ (${response.status})`);
       }
 
-      const outputText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!outputText) {
-        throw new Error('API không trả về nội dung phân tích.');
-      }
-
-      setResult(String(outputText));
+      setResult(data.result);
     } catch (err) {
       setError(`Lỗi hệ thống: ${err?.message || String(err)}`);
     } finally {
