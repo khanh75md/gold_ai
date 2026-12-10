@@ -2,8 +2,8 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Vàng Sniper V4.0 - XAUUSD</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>AI Vàng Sniper V4.0</title>
     <style>
       :root {
         --bg-dark: #09090b;
@@ -15,28 +15,25 @@
         --gold-border: rgba(212, 175, 55, 0.35);
         --text-main: #f4f4f5;
         --text-muted: #a1a1aa;
-        --green: #10b981;
         --red: #ef4444;
       }
       * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
       body { background-color: var(--bg-dark); color: var(--text-main); min-height: 100vh; }
-      .app-wrapper { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
-      .header { text-align: center; padding-bottom: 20px; border-bottom: 1px solid var(--gold-border); margin-bottom: 24px; }
-      .version-tag { display: inline-block; background: rgba(212, 175, 55, 0.15); color: var(--gold-primary); border: 1px solid var(--gold-primary); padding: 4px 12px; border-radius: 99px; font-size: 0.75rem; font-weight: 700; letter-spacing: 1px; margin-bottom: 10px; }
-      .header h1 { color: var(--gold-primary); font-size: 2rem; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; text-shadow: 0 2px 10px rgba(212, 175, 55, 0.25); }
-      .header p { color: var(--text-muted); font-size: 0.9rem; margin-top: 6px; }
-      .card { background: var(--card-dark); border: 1px solid var(--gold-border); border-radius: 12px; padding: 22px; margin-bottom: 20px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
-      .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px; }
-      .form-group label { display: block; color: var(--gold-light); font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
-      .form-control { width: 100%; background: var(--input-dark); border: 1px solid var(--gold-border); color: var(--text-main); padding: 11px 14px; border-radius: 8px; font-size: 0.95rem; outline: none; transition: border-color 0.2s; }
+      .app-wrapper { max-width: 720px; margin: 0 auto; padding: 12px; }
+      .header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--gold-border); margin-bottom: 12px; }
+      .header h1 { color: var(--gold-primary); font-size: 1.25rem; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
+      .version-tag { background: rgba(212, 175, 55, 0.15); color: var(--gold-primary); border: 1px solid var(--gold-primary); padding: 2px 8px; border-radius: 99px; font-size: 0.68rem; font-weight: 700; }
+      .card { background: var(--card-dark); border: 1px solid var(--gold-border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+      .grid-mobile { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+      .form-group label { display: block; color: var(--gold-light); font-size: 0.75rem; font-weight: 600; margin-bottom: 4px; }
+      .form-control { width: 100%; background: var(--input-dark); border: 1px solid var(--gold-border); color: var(--text-main); padding: 8px 10px; border-radius: 6px; font-size: 0.88rem; outline: none; }
       .form-control:focus { border-color: var(--gold-primary); }
-      .btn-gold { width: 100%; background: linear-gradient(135deg, #d4af37 0%, #aa8220 100%); color: #000; font-weight: 800; font-size: 1rem; padding: 14px; border: none; border-radius: 8px; cursor: pointer; text-transform: uppercase; letter-spacing: 1px; transition: all 0.2s; margin-top: 6px; }
-      .btn-gold:hover:not(:disabled) { background: linear-gradient(135deg, #f0c94b 0%, #c59b27 100%); transform: translateY(-1px); }
+      .btn-gold { width: 100%; background: linear-gradient(135deg, #d4af37 0%, #aa8220 100%); color: #000; font-weight: 800; font-size: 0.92rem; padding: 11px; border: none; border-radius: 6px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
       .btn-gold:disabled { opacity: 0.55; cursor: not-allowed; }
-      .error-banner { background: rgba(239, 68, 68, 0.12); border: 1px solid var(--red); color: #fca5a5; padding: 12px 16px; border-radius: 8px; margin-top: 16px; font-size: 0.9rem; }
-      .result-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--gold-border); padding-bottom: 12px; margin-bottom: 16px; }
-      .result-title { color: var(--gold-primary); font-weight: 700; font-size: 1.1rem; text-transform: uppercase; }
-      .result-content { white-space: pre-wrap; line-height: 1.7; font-size: 0.98rem; color: var(--text-main); }
+      .error-banner { background: rgba(239, 68, 68, 0.12); border: 1px solid var(--red); color: #fca5a5; padding: 8px 10px; border-radius: 6px; margin-top: 8px; font-size: 0.82rem; }
+      .result-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--gold-border); padding-bottom: 6px; margin-bottom: 8px; }
+      .result-title { color: var(--gold-primary); font-weight: 700; font-size: 0.9rem; text-transform: uppercase; }
+      .result-content { white-space: pre-wrap; line-height: 1.5; font-size: 0.92rem; color: var(--text-main); }
     </style>
   </head>
   <body>
