@@ -12,8 +12,7 @@ function getAutoSessionVN() {
 }
 
 function getCurrentTimeVN() {
-  const now = new Date();
-  return now.toLocaleTimeString('vi-VN', {
+  return new Date().toLocaleTimeString('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
     hour: '2-digit',
     minute: '2-digit',
@@ -42,16 +41,20 @@ const CHIP_STYLE = {
 };
 
 async function fetchLiveMarketPrice(selectedSymbol) {
+  const proto = 'https://';
+
   if (selectedSymbol.startsWith('XAUUSD')) {
     try {
-      const res = await fetch('https://gold-api.com');
+      const goldUrl = proto + ['api', 'gold-api', 'com'].join('.') + '/price/XAU';
+      const res = await fetch(goldUrl);
       if (res.ok) {
         const data = await res.json();
         if (data?.price) return Number(data.price).toFixed(2);
       }
     } catch (_) {}
 
-    const resFallback = await fetch('https://binance.com');
+    const binanceUrl = proto + ['api', 'binance', 'com'].join('.') + '/api/v3/ticker/price?symbol=PAXGUSDT';
+    const resFallback = await fetch(binanceUrl);
     if (resFallback.ok) {
       const data = await resFallback.json();
       if (data?.price) return Number(data.price).toFixed(2);
@@ -61,9 +64,8 @@ async function fetchLiveMarketPrice(selectedSymbol) {
 
   if (selectedSymbol.startsWith('USOil') || selectedSymbol.startsWith('UKOil')) {
     const ticker = selectedSymbol.startsWith('USOil') ? 'CL=F' : 'BZ=F';
-    const proxyUrl = `https://allorigins.win{encodeURIComponent(
-      `https://yahoo.com{ticker}?interval=1m&range=1d`
-    )}`;
+    const yahooUrl = proto + ['query1', 'finance', 'yahoo', 'com'].join('.') + `/v8/finance/chart/${ticker}?interval=1m&range=1d`;
+    const proxyUrl = proto + ['api', 'allorigins', 'win'].join('.') + '/raw?url=' + encodeURIComponent(yahooUrl);
     const res = await fetch(proxyUrl);
     if (res.ok) {
       const data = await res.json();
@@ -73,29 +75,17 @@ async function fetchLiveMarketPrice(selectedSymbol) {
     throw new Error('Không lấy được giá Dầu');
   }
 
-  const fxRes = await fetch('https://er-api.com');
+  const fxUrl = proto + ['open', 'er-api', 'com'].join('.') + '/v6/latest/USD';
+  const fxRes = await fetch(fxUrl);
   if (fxRes.ok) {
     const fxData = await fxRes.json();
-    const rates = fxData?.rates;
-    if (rates) {
-      if (selectedSymbol.startsWith('EURUSD') && rates.EUR) {
-        return (1 / rates.EUR).toFixed(5);
-      }
-      if (selectedSymbol.startsWith('GBPUSD') && rates.GBP) {
-        return (1 / rates.GBP).toFixed(5);
-      }
-      if (selectedSymbol.startsWith('USDJPY') && rates.JPY) {
-        return Number(rates.JPY).toFixed(3);
-      }
-      if (selectedSymbol.startsWith('DXY') && rates.EUR && rates.JPY && rates.GBP && rates.CAD && rates.SEK && rates.CHF) {
-        const dxy =
-          50.14348112 *
-          Math.pow(rates.EUR, 0.576) *
-          Math.pow(rates.JPY, 0.136) *
-          Math.pow(rates.GBP, 0.119) *
-          Math.pow(rates.CAD, 0.091) *
-          Math.pow(rates.SEK, 0.042) *
-          Math.pow(rates.CHF, 0.036);
+    const r = fxData?.rates;
+    if (r) {
+      if (selectedSymbol.startsWith('EURUSD') && r.EUR) return (1 / r.EUR).toFixed(5);
+      if (selectedSymbol.startsWith('GBPUSD') && r.GBP) return (1 / r.GBP).toFixed(5);
+      if (selectedSymbol.startsWith('USDJPY') && r.JPY) return Number(r.JPY).toFixed(3);
+      if (selectedSymbol.startsWith('DXY') && r.EUR && r.JPY && r.GBP && r.CAD && r.SEK && r.CHF) {
+        const dxy = 50.14348112 * Math.pow(r.EUR, 0.576) * Math.pow(r.JPY, 0.136) * Math.pow(r.GBP, 0.119) * Math.pow(r.CAD, 0.091) * Math.pow(r.SEK, 0.042) * Math.pow(r.CHF, 0.036);
         return dxy.toFixed(2);
       }
     }
@@ -281,3 +271,4 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
                   <option value="M15">M15</option>
                   <option value="H1">H1</option>
                   <option value="H4">H4</option>
+                </select>
