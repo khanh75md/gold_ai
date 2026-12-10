@@ -12,12 +12,13 @@ export default function App() {
   const [error, setError] = useState('');
 
   const handleAnalyze = async () => {
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-    if (!apiKey) {
+    const rawKey = import.meta.env.VITE_GEMINI_API_KEY;
+    if (!rawKey) {
       setError('Thiếu khóa API: Vui lòng thêm biến VITE_GEMINI_API_KEY trong Settings -> Environment Variables trên Vercel rồi Redeploy.');
       return;
     }
 
+    const apiKey = rawKey.trim();
     setLoading(true);
     setError('');
 
@@ -41,19 +42,20 @@ Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào th�
 4. LƯU Ý QUẢN LÝ LỆNH: Quy tắc dời SL hòa vốn (Breakeven) và tránh nhiễu tin tức.`;
 
     try {
-            const response = await fetch(
-        'https://googleapis.com' + apiKey.trim(),
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.4,
-            },
-          }),
-        }
-      );
+      const host = 'https://googleapis.com';
+      const path = '/v1beta/models/gemini-2.5-flash:generateContent';
+      const endpoint = 'https://' + host + path + '?key=' + encodeURIComponent(apiKey);
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.4,
+          },
+        }),
+      });
 
       const data = await response.json();
 
