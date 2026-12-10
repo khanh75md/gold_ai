@@ -2,8 +2,8 @@ import { useState } from 'react';
 
 export default function App() {
   const [currentPrice, setCurrentPrice] = useState('');
-  const [timeframe, setTimeframe] = useState('M15 (Scalping Sniper)');
-  const [session, setSession] = useState('Phiên Mỹ (New York)');
+  const [timeframe, setTimeframe] = useState('M15');
+  const [session, setSession] = useState('Phiên Mỹ');
   const [balance, setBalance] = useState('1000');
   const [riskPercent, setRiskPercent] = useState('1');
   const [marketNote, setMarketNote] = useState('');
@@ -14,7 +14,7 @@ export default function App() {
   const handleAnalyze = async () => {
     const rawKey = import.meta.env.VITE_GEMINI_API_KEY;
     if (!rawKey) {
-      setError('Thiếu khóa API: Vui lòng thêm biến VITE_GEMINI_API_KEY trong Settings -> Environment Variables trên Vercel rồi Redeploy.');
+      setError('Thiếu VITE_GEMINI_API_KEY trên Vercel.');
       return;
     }
 
@@ -22,59 +22,63 @@ export default function App() {
     setLoading(true);
     setError('');
 
-    const prompt = `Bạn là chuyên gia giao dịch XAUUSD (Vàng) thực chiến theo phương pháp Smart Money Concepts (SMC) & Sniper trên nền tảng MT5 sàn XM.
-Hãy phân tích thị trường vàng thực tế và lập kế hoạch giao dịch chi tiết dựa trên dữ liệu đầu vào sau:
-- Giá XAUUSD tham chiếu hiện tại: ${currentPrice ? currentPrice : 'Tự động phân tích theo vùng giá hiện hành trên thị trường'}
-- Khung thời gian chính: ${timeframe}
-- Phiên giao dịch: ${session}
-- Vốn tài khoản: $${balance} | Rủi ro tối đa: ${riskPercent}% ($${((Number(balance) || 1000) * (Number(riskPercent) || 1)) / 100})
-- Bối cảnh / Tin tức / Ghi chú thêm: ${marketNote ? marketNote : 'Không có ghi chú đặc biệt'}
+    const riskMoney = ((Number(balance) || 1000) * (Number(riskPercent) || 1)) / 100;
 
-Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào thực chiến (không cần ảnh biểu đồ):
-1. NHẬN ĐỊNH XU HƯỚNG & CẤU TRÚC GIÁ: Phân tích động lượng hiện tại và hành vi giá đặc trưng của ${session}.
-2. VÙNG THANH KHOẢN & CẢN QUAN TRỌNG: Xác định vùng Supply/Demand hoặc Key Level cần chú ý.
-3. KẾ HOẠCH VÀO LỆNH SNIPER (BUY / SELL / CHỜ XÁC NHẬN):
-   - Hướng ưu tiên:
-   - Vùng Entry tối ưu:
-   - Cắt lỗ (SL):
-   - Chốt lời (TP1 / TP2):
-   - Khối lượng lệnh gợi ý (Lot chuẩn XM):
-4. LƯU Ý QUẢN LÝ LỆNH: Quy tắc dời SL hòa vốn (Breakeven) và tránh nhiễu tin tức.`;
+    const prompt = `Bạn là chuyên gia Sniper XAUUSD trên MT5 sàn XM.
+Dữ liệu: Giá ${currentPrice || 'tự cập nhật hiện hành'} | Khung ${timeframe} | ${session} | Vốn $${balance} (Rủi ro $${riskMoney}) | Ghi chú: ${marketNote || 'Không'}.
+
+YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH TRÊN ĐIỆN THOẠI (KHÔNG VIẾT DÀI DÒNG, KHÔNG GIẢI THÍCH THÊM):
+• LỆNH: [BUY / SELL / ĐỨNG NGOÀI]
+• ENTRY: [Vùng giá vào lệnh]
+• SL: [Điểm cắt lỗ]
+• TP1 / TP2: [Điểm chốt lời 1 / Điểm chốt lời 2]
+• LOT GỢI Ý (XM): [Số lot theo rủi ro $${riskMoney}]
+• LÝ DO NGẮN: [Tối đa 15 từ về cấu trúc giá/cản]`;
 
     try {
       const protocol = 'https://';
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-      const path = '/v1beta/models/gemini-3.5-flash-lite:generateContent';
-      const endpoint = protocol + host + path + '?key=' + encodeURIComponent(apiKey);
+      const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash'];
 
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.4,
-          },
-        }),
-      });
+      let outputText = '';
+      let lastError = '';
 
-      const data = await response.json();
+      for (const model of models) {
+        const path = `/v1beta/models/${model}:generateContent`;
+        const endpoint = protocol + host + path + '?key=' + encodeURIComponent(apiKey);
 
-      if (!response.ok) {
-        const errMsg = typeof data.error?.message === 'string'
-          ? data.error.message
-          : JSON.stringify(data.error || `Lỗi HTTP ${response.status}`);
-        throw new Error(errMsg);
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.3,
+              maxOutputTokens: 250,
+            },
+          }),
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          outputText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          if (outputText) break;
+        } else {
+          lastError = data.error?.message || `Lỗi HTTP ${response.status}`;
+          if (response.status !== 503 && response.status !== 429) {
+            throw new Error(lastError);
+          }
+        }
       }
 
-      const outputText = data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!outputText) {
-        throw new Error('API không trả về nội dung phân tích.');
+        throw new Error(lastError || 'Máy chủ Google đang bận, thử lại sau vài giây.');
       }
 
-      setResult(String(outputText));
+      setResult(String(outputText).trim());
     } catch (err) {
-      setError(`Lỗi hệ thống: ${err?.message || String(err)}`);
+      setError(`Lỗi: ${err?.message || String(err)}`);
     } finally {
       setLoading(false);
     }
@@ -83,88 +87,85 @@ Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào th�
   return (
     <div className="app-wrapper">
       <header className="header">
-        <span className="version-tag">SNIPER V4.0 • GEMINI 2.5 FLASH</span>
         <h1>AI Vàng Sniper Pro</h1>
-        <p>Phân tích chiến lược XAUUSD thực tế & Quản trị vốn tự động (XM MT5)</p>
+        <span className="version-tag">V4.0 • GEMINI 3.5</span>
       </header>
 
       <main>
         <section className="card">
-          <div className="grid-2">
+          <div className="grid-mobile">
             <div className="form-group">
-              <label>Giá XAUUSD hiện tại (Tùy chọn)</label>
+              <label>Giá XAUUSD (Tùy chọn)</label>
               <input
                 type="text"
                 className="form-control"
-                placeholder="VD: 2655.40 (Để trống nếu quét tự do)"
+                placeholder="VD: 2655.40"
                 value={currentPrice}
                 onChange={(e) => setCurrentPrice(e.target.value)}
               />
             </div>
 
             <div className="form-group">
-              <label>Khung thời gian phân tích</label>
-              <select
-                className="form-control"
-                value={timeframe}
-                onChange={(e) => setTimeframe(e.target.value)}
-              >
-                <option>M5 (Scalping siêu ngắn)</option>
-                <option>M15 (Scalping Sniper)</option>
-                <option>H1 (Intraday chuẩn)</option>
-                <option>H4 (Swing ngắn hạn)</option>
-              </select>
+              <label>Khung / Phiên</label>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                <select
+                  className="form-control"
+                  style={{ padding: '8px 4px' }}
+                  value={timeframe}
+                  onChange={(e) => setTimeframe(e.target.value)}
+                >
+                  <option value="M5">M5</option>
+                  <option value="M15">M15</option>
+                  <option value="H1">H1</option>
+                  <option value="H4">H4</option>
+                </select>
+                <select
+                  className="form-control"
+                  style={{ padding: '8px 4px' }}
+                  value={session}
+                  onChange={(e) => setSession(e.target.value)}
+                >
+                  <option value="Phiên Á">Á</option>
+                  <option value="Phiên Âu">Âu</option>
+                  <option value="Phiên Mỹ">Mỹ</option>
+                  <option value="Giao phiên Âu-Mỹ">Âu-Mỹ</option>
+                </select>
+              </div>
             </div>
 
             <div className="form-group">
-              <label>Phiên giao dịch hiện tại</label>
-              <select
-                className="form-control"
-                value={session}
-                onChange={(e) => setSession(e.target.value)}
-              >
-                <option>Phiên Á (Tokyo)</option>
-                <option>Phiên Âu (London)</option>
-                <option>Phiên Mỹ (New York)</option>
-                <option>Giao phiên Âu - Mỹ (Biến động mạnh)</option>
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label>Vốn tài khoản ($) / Rủi ro (%)</label>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <label>Vốn ($) / Rủi ro (%)</label>
+              <div style={{ display: 'flex', gap: '4px' }}>
                 <input
                   type="number"
                   className="form-control"
-                  placeholder="Vốn ($)"
                   value={balance}
                   onChange={(e) => setBalance(e.target.value)}
                 />
                 <input
                   type="number"
                   className="form-control"
-                  style={{ width: '90px' }}
-                  placeholder="%"
+                  style={{ width: '58px' }}
                   value={riskPercent}
                   onChange={(e) => setRiskPercent(e.target.value)}
                 />
               </div>
             </div>
-          </div>
 
-          <div className="form-group" style={{ marginBottom: '16px' }}>
-            <label>Bối cảnh thị trường / Tin tức / Chỉ báo kỹ thuật (Nếu có)</label>
-            <textarea
-              rows="2"
-              className="form-control"
-              placeholder="VD: Giá đang tích lũy biên độ hẹp, sắp ra tin Non-Farm lúc 19h30..."
-              value={marketNote}
-              onChange={(e) => setMarketNote(e.target.value)}
-            />
+            <div className="form-group">
+              <label>Ghi chú / Tin tức</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="VD: Tin CPI, quét đỉnh..."
+                value={marketNote}
+                onChange={(e) => setMarketNote(e.target.value)}
+              />
+            </div>
           </div>
 
           <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>
-            {loading ? '⏳ ĐANG PHÂN TÍCH DỮ LIỆU XAUUSD...' : '⚡ KÍCH HOẠT QUÉT TÍN HIỆU SNIPER'}
+            {loading ? '⏳ ĐANG QUÉT TÍN HIỆU...' : '⚡ QUÉT LỆNH SNIPER NGAY'}
           </button>
 
           {error && <div className="error-banner">{error}</div>}
@@ -173,8 +174,7 @@ Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào th�
         {result && (
           <section className="card">
             <div className="result-header">
-              <span className="result-title">🎯 Kế hoạch giao dịch XAUUSD</span>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{timeframe}</span>
+              <span className="result-title">🎯 Tín hiệu {timeframe} • {session}</span>
             </div>
             <div className="result-content">{result}</div>
           </section>
