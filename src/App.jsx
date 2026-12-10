@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 function getAutoSessionVN() {
   const now = new Date();
@@ -41,9 +41,74 @@ const CHIP_STYLE = {
   cursor: 'pointer',
 };
 
+async function fetchLiveMarketPrice(selectedSymbol) {
+  if (selectedSymbol.startsWith('XAUUSD')) {
+    try {
+      const res = await fetch('https://gold-api.com');
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.price) return Number(data.price).toFixed(2);
+      }
+    } catch (_) {}
+
+    const resFallback = await fetch('https://binance.com');
+    if (resFallback.ok) {
+      const data = await resFallback.json();
+      if (data?.price) return Number(data.price).toFixed(2);
+    }
+    throw new Error('Không lấy được giá XAUUSD');
+  }
+
+  if (selectedSymbol.startsWith('USOil') || selectedSymbol.startsWith('UKOil')) {
+    const ticker = selectedSymbol.startsWith('USOil') ? 'CL=F' : 'BZ=F';
+    const proxyUrl = `https://allorigins.win{encodeURIComponent(
+      `https://yahoo.com{ticker}?interval=1m&range=1d`
+    )}`;
+    const res = await fetch(proxyUrl);
+    if (res.ok) {
+      const data = await res.json();
+      const price = data?.chart?.result?.[0]?.meta?.regularMarketPrice;
+      if (price) return Number(price).toFixed(2);
+    }
+    throw new Error('Không lấy được giá Dầu');
+  }
+
+  const fxRes = await fetch('https://er-api.com');
+  if (fxRes.ok) {
+    const fxData = await fxRes.json();
+    const rates = fxData?.rates;
+    if (rates) {
+      if (selectedSymbol.startsWith('EURUSD') && rates.EUR) {
+        return (1 / rates.EUR).toFixed(5);
+      }
+      if (selectedSymbol.startsWith('GBPUSD') && rates.GBP) {
+        return (1 / rates.GBP).toFixed(5);
+      }
+      if (selectedSymbol.startsWith('USDJPY') && rates.JPY) {
+        return Number(rates.JPY).toFixed(3);
+      }
+      if (selectedSymbol.startsWith('DXY') && rates.EUR && rates.JPY && rates.GBP && rates.CAD && rates.SEK && rates.CHF) {
+        const dxy =
+          50.14348112 *
+          Math.pow(rates.EUR, 0.576) *
+          Math.pow(rates.JPY, 0.136) *
+          Math.pow(rates.GBP, 0.119) *
+          Math.pow(rates.CAD, 0.091) *
+          Math.pow(rates.SEK, 0.042) *
+          Math.pow(rates.CHF, 0.036);
+        return dxy.toFixed(2);
+      }
+    }
+  }
+
+  throw new Error('Không lấy được tỷ giá');
+}
+
 export default function App() {
   const [symbol, setSymbol] = useState('XAUUSD (Vàng)');
   const [currentPrice, setCurrentPrice] = useState('');
+  const [priceLoading, setPriceLoading] = useState(false);
+  const [priceStatus, setPriceStatus] = useState('');
   const [timeframe, setTimeframe] = useState('M15');
   const [session, setSession] = useState(getAutoSessionVN);
   const [balance, setBalance] = useState('1000');
@@ -53,9 +118,24 @@ export default function App() {
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
 
+  const updatePrice = useCallback(async (targetSymbol) => {
+    setPriceLoading(true);
+    setPriceStatus('Đang tải...');
+    try {
+      const livePrice = await fetchLiveMarketPrice(targetSymbol);
+      setCurrentPrice(livePrice);
+      setPriceStatus(`Live ${getCurrentTimeVN()}`);
+    } catch (_) {
+      setPriceStatus('Nhập tay');
+    } finally {
+      setPriceLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     setSession(getAutoSessionVN());
-  }, []);
+    updatePrice(symbol);
+  }, [symbol, updatePrice]);
 
   const handleSelectNews = (newsItem) => {
     if (newsItem === 'Không tin mạnh') {
@@ -80,6 +160,15 @@ export default function App() {
     setLoading(true);
     setError('');
 
+    let activePrice = currentPrice;
+    if (!activePrice) {
+      try {
+        activePrice = await fetchLiveMarketPrice(symbol);
+        setCurrentPrice(activePrice);
+        setPriceStatus(`Live ${getCurrentTimeVN()}`);
+      } catch (_) {}
+    }
+
     const riskMoney = ((Number(balance) || 1000) * (Number(riskPercent) || 1)) / 100;
     const autoSession = session || getAutoSessionVN();
     const vnClock = getCurrentTimeVN();
@@ -87,17 +176,19 @@ export default function App() {
     const prompt = `Bạn là chuyên gia Sniper thực chiến trên MT5 sàn XM.
 Dữ liệu quét lệnh:
 - Mã giao dịch: ${symbol}
-- Giá tham chiếu: ${currentPrice || 'Tự cập nhật theo vùng giá hiện hành'}
+- Giá thị trường trực tiếp hiện tại: ${activePrice || 'Tự cập nhật theo vùng giá hiện hành'}
 - Khung thời gian: ${timeframe}
 - Giờ Việt Nam hiện tại: ${vnClock} (${autoSession})
 - Vốn: $${balance} | Rủi ro tối đa: $${riskMoney} (${riskPercent}%)
 - Lịch tin tức & Ghi chú: ${marketNote || 'Không có ghi chú tin tức'}
 
-Lưu ý quan trọng: Đối chiếu giờ Việt Nam hiện tại (${vnClock}) với thời gian ra tin trong phần Ghi chú. Nếu sắp ra tin mạnh trong vòng 30 phút tới, ưu tiên cảnh báo ĐỨNG NGOÀI hoặc đặt SL rộng tránh quét râu.
+Lưu ý quan trọng:
+1. Bám sát tuyệt đối mức giá thị trường hiện tại (${activePrice}) để tính vùng Entry, SL, TP1, TP2 hợp lý.
+2. Đối chiếu giờ Việt Nam hiện tại (${vnClock}) với thời gian ra tin trong phần Ghi chú. Nếu sắp ra tin mạnh trong vòng 30 phút tới, ưu tiên cảnh báo ĐỨNG NGOÀI hoặc đặt SL rộng tránh quét râu.
 
 YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH TRÊN ĐIỆN THOẠI (KHÔNG VIẾT DÀI DÒNG, KHÔNG GIẢI THÍCH THÊM):
 • MÃ / LỆNH: ${symbol} — [BUY / SELL / ĐỨNG NGOÀI]
-• ENTRY: [Vùng giá vào lệnh]
+• ENTRY: [Vùng giá vào lệnh quanh ${activePrice}]
 • SL: [Điểm cắt lỗ]
 • TP1 / TP2: [Điểm chốt lời 1 / Điểm chốt lời 2]
 • LOT GỢI Ý (XM): [Số lot chuẩn cho ${symbol} theo rủi ro $${riskMoney}]
@@ -190,79 +281,3 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
                   <option value="M15">M15</option>
                   <option value="H1">H1</option>
                   <option value="H4">H4</option>
-                </select>
-                <select className="form-control" style={{ padding: '8px 4px' }} value={session} onChange={(e) => setSession(e.target.value)}>
-                  <option value="Phiên Á">Á</option>
-                  <option value="Phiên Âu">Âu</option>
-                  <option value="Giao phiên Âu-Mỹ">Âu-Mỹ</option>
-                  <option value="Phiên Mỹ">Mỹ</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label>Giá hiện tại (Tùy chọn)</label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Để trống = Quét tự do"
-                value={currentPrice}
-                onChange={(e) => setCurrentPrice(e.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Vốn ($) / Rủi ro (%)</label>
-              <div style={{ display: 'flex', gap: '4px' }}>
-                <input type="number" className="form-control" value={balance} onChange={(e) => setBalance(e.target.value)} />
-                <input type="number" className="form-control" style={{ width: '58px' }} value={riskPercent} onChange={(e) => setRiskPercent(e.target.value)} />
-              </div>
-            </div>
-          </div>
-
-          <div className="form-group" style={{ marginBottom: '8px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-              <label style={{ marginBottom: 0 }}>Tin tức & Giờ ra tin (VN)</label>
-              {marketNote && (
-                <span onClick={() => setMarketNote('')} style={{ fontSize: '0.72rem', color: '#ef4444', cursor: 'pointer', fontWeight: 600 }}>
-                  Xóa
-                </span>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '4px' }}>
-              {QUICK_NEWS.map((item) => (
-                <button key={item} type="button" onClick={() => handleSelectNews(item)} style={CHIP_STYLE}>
-                  + {item}
-                </button>
-              ))}
-            </div>
-
-            <input
-              type="text"
-              className="form-control"
-              placeholder="Chọn nhanh tin bên trên hoặc nhập giờ ra tin (VD: 19:30 CPI)..."
-              value={marketNote}
-              onChange={(e) => setMarketNote(e.target.value)}
-            />
-          </div>
-
-          <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>
-            {loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}
-          </button>
-
-          {error && <div className="error-banner">{error}</div>}
-        </section>
-
-        {result && (
-          <section className="card">
-            <div className="result-header">
-              <span className="result-title">🎯 {symbol} • {timeframe} • {session}</span>
-            </div>
-            <div className="result-content">{result}</div>
-          </section>
-        )}
-      </main>
-    </div>
-  );
-}
