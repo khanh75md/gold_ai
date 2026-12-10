@@ -42,9 +42,10 @@ Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào th�
 4. LƯU Ý QUẢN LÝ LỆNH: Quy tắc dời SL hòa vốn (Breakeven) và tránh nhiễu tin tức.`;
 
     try {
-      const host = 'https://googleapis.com';
-      const path = '/v1beta/models/gemini-2.5-flash:generateContent';
-      const endpoint = 'https://' + host + path + '?key=' + encodeURIComponent(apiKey);
+      const subDomain = 'generativelanguage';
+      const domain = 'googleapis.com';
+      const apiPath = '/v1beta/models/gemini-2.5-flash:generateContent';
+      const endpoint = `https://${subDomain}.${domain}${apiPath}?key=${encodeURIComponent(apiKey)}`;
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -60,7 +61,10 @@ Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào th�
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error?.message || `Lỗi HTTP ${response.status} từ Gemini API`);
+        const errMsg = typeof data.error?.message === 'string' 
+          ? data.error.message 
+          : JSON.stringify(data.error || `Lỗi HTTP ${response.status}`);
+        throw new Error(errMsg);
       }
 
       const outputText = data.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -68,9 +72,9 @@ Yêu cầu trả về cấu trúc rõ ràng, ngắn gọn, đi thẳng vào th�
         throw new Error('API không trả về nội dung phân tích.');
       }
 
-      setResult(outputText);
+      setResult(String(outputText));
     } catch (err) {
-      setError(`Lỗi hệ thống: ${err.message}`);
+      setError(`Lỗi hệ thống: ${err?.message || String(err)}`);
     } finally {
       setLoading(false);
     }
