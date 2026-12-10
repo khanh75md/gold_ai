@@ -30,6 +30,17 @@ const QUICK_NEWS = [
   'Tin FED / FOMC (01:00)',
 ];
 
+const CHIP_STYLE = {
+  background: 'rgba(212, 175, 55, 0.12)',
+  border: '1px solid rgba(212, 175, 55, 0.4)',
+  color: '#f3e5ab',
+  borderRadius: '99px',
+  padding: '3px 9px',
+  fontSize: '0.72rem',
+  whiteSpace: 'nowrap',
+  cursor: 'pointer',
+};
+
 export default function App() {
   const [symbol, setSymbol] = useState('XAUUSD (Vàng)');
   const [currentPrice, setCurrentPrice] = useState('');
@@ -174,23 +185,13 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
             <div className="form-group">
               <label>Khung / Phiên (Tự động)</label>
               <div style={{ display: 'flex', gap: '4px' }}>
-                <select
-                  className="form-control"
-                  style={{ padding: '8px 4px' }}
-                  value={timeframe}
-                  onChange={(e) => setTimeframe(e.target.value)}
-                >
+                <select className="form-control" style={{ padding: '8px 4px' }} value={timeframe} onChange={(e) => setTimeframe(e.target.value)}>
                   <option value="M5">M5</option>
                   <option value="M15">M15</option>
                   <option value="H1">H1</option>
                   <option value="H4">H4</option>
                 </select>
-                <select
-                  className="form-control"
-                  style={{ padding: '8px 4px' }}
-                  value={session}
-                  onChange={(e) => setSession(e.target.value)}
-                >
+                <select className="form-control" style={{ padding: '8px 4px' }} value={session} onChange={(e) => setSession(e.target.value)}>
                   <option value="Phiên Á">Á</option>
                   <option value="Phiên Âu">Âu</option>
                   <option value="Giao phiên Âu-Mỹ">Âu-Mỹ</option>
@@ -213,19 +214,8 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
             <div className="form-group">
               <label>Vốn ($) / Rủi ro (%)</label>
               <div style={{ display: 'flex', gap: '4px' }}>
-                <input
-                  type="number"
-                  className="form-control"
-                  value={balance}
-                  onChange={(e) => setBalance(e.target.value)}
-                />
-                <input
-                  type="number"
-                  className="form-control"
-                  style={{ width: '58px' }}
-                  value={riskPercent}
-                  onChange={(e) => setRiskPercent(e.target.value)}
-                />
+                <input type="number" className="form-control" value={balance} onChange={(e) => setBalance(e.target.value)} />
+                <input type="number" className="form-control" style={{ width: '58px' }} value={riskPercent} onChange={(e) => setRiskPercent(e.target.value)} />
               </div>
             </div>
           </div>
@@ -234,10 +224,7 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
               <label style={{ marginBottom: 0 }}>Tin tức & Giờ ra tin (VN)</label>
               {marketNote && (
-                <span
-                  onClick={() => setMarketNote('')}
-                  style={{ fontSize: '0.72rem', color: '#ef4444', cursor: 'pointer', fontWeight: 600 }}
-                >
+                <span onClick={() => setMarketNote('')} style={{ fontSize: '0.72rem', color: '#ef4444', cursor: 'pointer', fontWeight: 600 }}>
                   Xóa
                 </span>
               )}
@@ -245,21 +232,7 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
 
             <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '4px' }}>
               {QUICK_NEWS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => handleSelectNews(item)}
-                  style={{
-                    background: 'rgba(212, 175, 55, 0.12)',
-                    border: '1px solid rgba(212, 175, 55, 0.4)',
-                    color: '#f3e5ab',
-                    borderRadius: '99px',
-                    padding: '3px 9px',
-                    fontSize: '0.72rem',
-                    whiteSpace: 'nowrap',
-                    cursor: 'pointer',
-                  }}
-                >
+                <button key={item} type="button" onClick={() => handleSelectNews(item)} style={CHIP_STYLE}>
                   + {item}
                 </button>
               ))}
@@ -275,3 +248,21 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
           </div>
 
           <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>
+            {loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}
+          </button>
+
+          {error && <div className="error-banner">{error}</div>}
+        </section>
+
+        {result && (
+          <section className="card">
+            <div className="result-header">
+              <span className="result-title">🎯 {symbol} • {timeframe} • {session}</span>
+            </div>
+            <div className="result-content">{result}</div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
