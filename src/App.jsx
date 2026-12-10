@@ -1,15 +1,31 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+
+function getAutoSessionVN() {
+  const now = new Date();
+  const vnTime = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  const hour = vnTime.getHours();
+
+  if (hour >= 6 && hour < 14) return 'Phiên Á';
+  if (hour >= 14 && hour < 19) return 'Phiên Âu';
+  if (hour >= 19 && hour < 23) return 'Giao phiên Âu-Mỹ';
+  return 'Phiên Mỹ';
+}
 
 export default function App() {
+  const [symbol, setSymbol] = useState('XAUUSD (Vàng)');
   const [currentPrice, setCurrentPrice] = useState('');
   const [timeframe, setTimeframe] = useState('M15');
-  const [session, setSession] = useState('Phiên Mỹ');
+  const [session, setSession] = useState(getAutoSessionVN);
   const [balance, setBalance] = useState('1000');
   const [riskPercent, setRiskPercent] = useState('1');
   const [marketNote, setMarketNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setSession(getAutoSessionVN());
+  }, []);
 
   const handleAnalyze = async () => {
     const rawKey = import.meta.env.VITE_GEMINI_API_KEY;
@@ -23,17 +39,24 @@ export default function App() {
     setError('');
 
     const riskMoney = ((Number(balance) || 1000) * (Number(riskPercent) || 1)) / 100;
+    const autoSession = session || getAutoSessionVN();
 
-    const prompt = `Bạn là chuyên gia Sniper XAUUSD trên MT5 sàn XM.
-Dữ liệu: Giá ${currentPrice || 'tự cập nhật hiện hành'} | Khung ${timeframe} | ${session} | Vốn $${balance} (Rủi ro $${riskMoney}) | Ghi chú: ${marketNote || 'Không'}.
+    const prompt = `Bạn là chuyên gia Sniper thực chiến trên MT5 sàn XM.
+Dữ liệu quét lệnh:
+- Mã giao dịch: ${symbol}
+- Giá tham chiếu: ${currentPrice || 'Tự cập nhật theo vùng giá hiện hành'}
+- Khung thời gian: ${timeframe}
+- Phiên giao dịch hiện tại: ${autoSession}
+- Vốn: $${balance} | Rủi ro tối đa: $${riskMoney} (${riskPercent}%)
+- Ghi chú / Tin tức: ${marketNote || 'Không'}
 
 YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH TRÊN ĐIỆN THOẠI (KHÔNG VIẾT DÀI DÒNG, KHÔNG GIẢI THÍCH THÊM):
-• LỆNH: [BUY / SELL / ĐỨNG NGOÀI]
+• MÃ / LỆNH: ${symbol} — [BUY / SELL / ĐỨNG NGOÀI]
 • ENTRY: [Vùng giá vào lệnh]
 • SL: [Điểm cắt lỗ]
 • TP1 / TP2: [Điểm chốt lời 1 / Điểm chốt lời 2]
-• LOT GỢI Ý (XM): [Số lot theo rủi ro $${riskMoney}]
-• LÝ DO NGẮN: [Tối đa 15 từ về cấu trúc giá/cản]`;
+• LOT GỢI Ý (XM): [Số lot chuẩn cho ${symbol} theo rủi ro $${riskMoney}]
+• LÝ DO NGẮN: [Tối đa 15 từ về cấu trúc giá/cản theo ${autoSession}]`;
 
     try {
       const protocol = 'https://';
@@ -87,26 +110,35 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
   return (
     <div className="app-wrapper">
       <header className="header">
-        <h1>AI Vàng Sniper Pro</h1>
-        <span className="version-tag">V4.0 • GEMINI 3.5</span>
+        <h1>AI Sniper Pro</h1>
+        <span className="version-tag">AUTO {session.toUpperCase()}</span>
       </header>
 
       <main>
         <section className="card">
           <div className="grid-mobile">
             <div className="form-group">
-              <label>Giá XAUUSD (Tùy chọn)</label>
-              <input
-                type="text"
+              <label>Mã giao dịch</label>
+              <select
                 className="form-control"
-                placeholder="VD: 2655.40"
-                value={currentPrice}
-                onChange={(e) => setCurrentPrice(e.target.value)}
-              />
+                value={symbol}
+                onChange={(e) => {
+                  setSymbol(e.target.value);
+                  setCurrentPrice('');
+                }}
+              >
+                <option value="XAUUSD (Vàng)">🟡 XAUUSD (Vàng)</option>
+                <option value="USOil (Dầu WTI)">🛢️ USOil (Dầu WTI)</option>
+                <option value="UKOil (Dầu Brent)">🛢️ UKOil (Dầu Brent)</option>
+                <option value="DXY (Chỉ số USD)">💵 DXY (Chỉ số USD)</option>
+                <option value="EURUSD">💶 EUR/USD</option>
+                <option value="GBPUSD">💷 GBP/USD</option>
+                <option value="USDJPY">💴 USD/JPY</option>
+              </select>
             </div>
 
             <div className="form-group">
-              <label>Khung / Phiên</label>
+              <label>Khung / Phiên (Tự động)</label>
               <div style={{ display: 'flex', gap: '4px' }}>
                 <select
                   className="form-control"
@@ -127,10 +159,21 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
                 >
                   <option value="Phiên Á">Á</option>
                   <option value="Phiên Âu">Âu</option>
-                  <option value="Phiên Mỹ">Mỹ</option>
                   <option value="Giao phiên Âu-Mỹ">Âu-Mỹ</option>
+                  <option value="Phiên Mỹ">Mỹ</option>
                 </select>
               </div>
+            </div>
+
+            <div className="form-group">
+              <label>Giá hiện tại (Tùy chọn)</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Để trống = Quét tự do"
+                value={currentPrice}
+                onChange={(e) => setCurrentPrice(e.target.value)}
+              />
             </div>
 
             <div className="form-group">
@@ -151,21 +194,20 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
                 />
               </div>
             </div>
+          </div>
 
-            <div className="form-group">
-              <label>Ghi chú / Tin tức</label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="VD: Tin CPI, quét đỉnh..."
-                value={marketNote}
-                onChange={(e) => setMarketNote(e.target.value)}
-              />
-            </div>
+          <div className="form-group" style={{ marginBottom: '8px' }}>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Ghi chú / Tin tức (VD: Tin CPI, quét đỉnh...)"
+              value={marketNote}
+              onChange={(e) => setMarketNote(e.target.value)}
+            />
           </div>
 
           <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>
-            {loading ? '⏳ ĐANG QUÉT TÍN HIỆU...' : '⚡ QUÉT LỆNH SNIPER NGAY'}
+            {loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}
           </button>
 
           {error && <div className="error-banner">{error}</div>}
@@ -174,7 +216,7 @@ YÊU CẦU TRẢ LỜI SIÊU NGẮN GỌN, ĐÚNG 6 DÒNG SAU ĐỂ ĐỌC NHANH
         {result && (
           <section className="card">
             <div className="result-header">
-              <span className="result-title">🎯 Tín hiệu {timeframe} • {session}</span>
+              <span className="result-title">🎯 {symbol} • {timeframe} • {session}</span>
             </div>
             <div className="result-content">{result}</div>
           </section>
