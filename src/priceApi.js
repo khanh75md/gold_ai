@@ -1,3 +1,64 @@
+export function getAutoDailyNewsVN() {
+  const vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  const dayOfWeek = vnNow.getDay(); // 0: CN, 1: T2, 2: T3, 3: T4, 4: T5, 5: T6, 6: T7
+  const dateOfMonth = vnNow.getDate();
+
+  // Cuối tuần (Thứ 7, Chủ Nhật)
+  if (dayOfWeek === 0 || dayOfWeek === 6) {
+    return { hasNews: false, text: 'Không có tin (Thị trường đóng cửa cuối tuần)', list: [] };
+  }
+
+  // Thứ 2: Thường không có tin đỏ mạnh của Mỹ
+  if (dayOfWeek === 1) {
+    return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
+  }
+
+  // Thứ 3: Kiểm tra tuần giữa tháng (thường ra CPI Mỹ)
+  if (dayOfWeek === 2) {
+    if (dateOfMonth >= 10 && dateOfMonth <= 16) {
+      return {
+        hasNews: true,
+        text: 'Tin mạnh: CPI Mỹ (19:30)',
+        list: ['CPI Mỹ (19:30)', 'Core CPI (19:30)'],
+      };
+    }
+    return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
+  }
+
+  // Thứ 4: Tồn kho Dầu Mỹ (21:30) + Tuần giữa tháng có PPI / FED
+  if (dayOfWeek === 3) {
+    const list = ['Tồn kho Dầu Mỹ (21:30)'];
+    if (dateOfMonth >= 11 && dateOfMonth <= 17) list.unshift('PPI Mỹ (19:30)');
+    if (dateOfMonth >= 15 && dateOfMonth <= 22) list.push('Tin FED / FOMC (01:00)');
+    return { hasNews: true, text: `Tin hôm nay: ${list.join(' | ')}`, list };
+  }
+
+  // Thứ 5: Hàng tuần luôn có Trợ cấp thất nghiệp Mỹ lúc 19:30
+  if (dayOfWeek === 4) {
+    const list = ['Trợ cấp thất nghiệp Mỹ (19:30)'];
+    if (dateOfMonth >= 22 && dateOfMonth <= 29) list.push('GDP Mỹ (19:30)');
+    return { hasNews: true, text: `Tin hôm nay: ${list.join(' | ')}`, list };
+  }
+
+  // Thứ 6: Tuần đầu tháng (ngày 1 -> 7) có Non-Farm Payrolls (NFP) lúc 19:30
+  if (dayOfWeek === 5) {
+    if (dateOfMonth <= 7) {
+      return {
+        hasNews: true,
+        text: 'Tin cực mạnh: Non-Farm NFP (19:30) | Tỷ lệ thất nghiệp (19:30)',
+        list: ['Non-Farm NFP (19:30)', 'Tỷ lệ thất nghiệp (19:30)'],
+      };
+    }
+    return {
+      hasNews: true,
+      text: 'Tin hôm nay: PMI / Tâm lý tiêu dùng Mỹ (20:45)',
+      list: ['PMI Mỹ (20:45)', 'Tâm lý tiêu dùng UoM (21:00)'],
+    };
+  }
+
+  return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
+}
+
 export async function fetchLiveMarketPrice(selectedSymbol) {
   const proto = 'https://';
 
