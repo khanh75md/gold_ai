@@ -9,6 +9,17 @@ const CHIP = {
   cursor: 'pointer',
 };
 
+const STEP = {
+  background: '#1c1c21',
+  border: '1px solid rgba(212,175,55,0.45)',
+  color: '#d4af37',
+  borderRadius: '4px',
+  padding: '1px 8px',
+  fontSize: '0.78rem',
+  fontWeight: 800,
+  cursor: 'pointer',
+};
+
 export default function SniperCard(p) {
   return (
     <div className="app-wrapper">
@@ -54,6 +65,13 @@ export default function SniperCard(p) {
                 <span onClick={p.onRefreshPrice} style={{ fontSize: '0.7rem', color: '#d4af37', cursor: 'pointer', fontWeight: 600 }}>{p.status}</span>
               </div>
               <input type="text" className="form-control" readOnly placeholder="Đang tải giá..." value={p.price} style={{ fontWeight: 700 }} />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
+                <span style={{ fontSize: '0.68rem', color: '#a1a1aa' }}>Lệch XM: <b style={{ color: '#f3e5ab' }}>{p.offset >= 0 ? `+${p.offset}` : p.offset}</b></span>
+                <div style={{ display: 'flex', gap: '4px' }}>
+                  <button type="button" style={STEP} onClick={() => p.onStepOffset(-1)}>-</button>
+                  <button type="button" style={STEP} onClick={() => p.onStepOffset(1)}>+</button>
+                </div>
+              </div>
             </div>
             <div className="form-group">
               <label>Xác suất lệnh (%)</label>
