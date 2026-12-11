@@ -1,5 +1,3 @@
-import { calculateTechnicalContext } from './indicators';
-
 export function getAutoDailyNewsVN() {
   const vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
   const day = vnNow.getDay();
@@ -74,64 +72,64 @@ export async function fetchLiveMarketPrice(sym) {
   return (raw + off).toFixed(cfg.dec);
 }
 
-export async function runSniperAnalysis({ symbol, activePrice, tf, session, note, clock }) {
-  const rawKey = import.meta.env.VITE_GEMINI_API_KEY;
-  if (!rawKey) throw new Error('Thiếu VITE_GEMINI_API_KEY');
-
-  const cfg = getCfg(symbol);
-  const off = getSavedOffset(symbol);
+export async function fetchTechIndicators(sym, tf, session) {
+  const cfg = getCfg(sym);
+  const off = getSavedOffset(sym);
   const tdKey = import.meta.env.VITE_TWELVE_API_KEY;
   const mapTf = { M5: '5min', M15: '15min', H1: '1h', H4: '4h' };
-  let techData = `Áp dụng ngưỡng RSI động theo ${session}.`;
 
-  if (tdKey && cfg.td) {
-    try {
-      const h = ['api', 'twelvedata', 'com'].join('.');
-      const u = `https://${h}/time_series?symbol=${encodeURIComponent(cfg.td)}&interval=${mapTf[tf] || '15min'}&outputsize=50&apikey=${encodeURIComponent(tdKey.trim())}`;
-      const d = await (await fetch(u, { cache: 'no-store' })).json();
-      if (d?.values?.length >= 20) {
-        const candles = d.values.reverse().map((c) => ({
-          o: Number(c.open) + off, h: Number(c.high) + off, l: Number(c.low) + off, c: Number(c.close) + off, v: Number(c.volume) || 1,
-        }));
-        techData = calculateTechnicalContext(candles, session, cfg.dec);
-      }
-    } catch {}
-  }
+  let ob = 70;
+  let os = 30;
+  if (session === 'Phiên Á') { ob = 65; os = 35; }
+  else if (session === 'Giao phiên Âu-Mỹ' || session === 'Phiên Mỹ') { ob = 78; os = 22; }
 
-  const prompt = [
-    `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá: ${activePrice} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note}.`,
-    techData,
-    `Quy tắc: Thuận màu Heikin Ashi + SMC + POC. Nếu HA đổi màu liên tục hoặc RSI nhiễu (46-54) hoặc sắp ra tin trong 30p tới so với ${clock}, báo ĐỨNG NGOÀI (<50%).`,
-    'TRẢ LỜI ĐÚNG 6 DÒNG:',
-    'WINRATE: [0-100]% ([Cao/Trung bình/Nhiễu])',
-    '• LỆNH: [BUY/SELL/ĐỨNG NGOÀI]',
-    `• ENTRY: [Vùng giá quanh ${activePrice}]`,
-    '• SL: [Cắt lỗ sau SMC]',
-    '• TP1 / TP2: [Chốt lời 1 / 2]',
-    '• LÝ DO: [Tối đa 16 từ về RSI + HA + SMC/POC + Tin]',
-  ].join('\n');
+  if (!tdKey || !cfg.td) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
 
-  const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-  const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash'];
-  let out = '';
+  try {
+    const h = ['api', 'twelvedata', 'com'].join('.');
+    const u = `https://${h}/time_series?symbol=${encodeURIComponent(cfg.td)}&interval=${mapTf[tf] || '15min'}&outputsize=50&apikey=${encodeURIComponent(tdKey.trim())}`;
+    const d = await (await fetch(u, { cache: 'no-store' })).json();
+    if (!d?.values || d.values.length < 20) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
 
-  for (const m of models) {
-    const res = await fetch(`https://${host}/v1beta/models/${m}:generateContent?key=${encodeURIComponent(rawKey.trim())}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.25, maxOutputTokens: 240 } }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      out = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (out) break;
+    const candles = d.values.reverse().map((c) => ({
+      o: Number(c.open) + off, h: Number(c.high) + off, l: Number(c.low) + off, c: Number(c.close) + off, v: Number(c.volume) || 1,
+    }));
+
+    let gains = 0; let losses = 0;
+    for (let i = candles.length - 14; i < candles.length; i++) {
+      const diff = candles[i].c - candles[i - 1].c;
+      if (diff >= 0) gains += diff; else losses -= diff;
     }
-  }
-  if (!out) throw new Error('Máy chủ AI đang bận, thử lại sau vài giây.');
+    const rsi = (100 - 100 / (1 + (losses === 0 ? 100 : gains / losses))).toFixed(1);
+    let rsiState = 'Trung tính';
+    if (Number(rsi) >= ob) rsiState = `QUÁ MUA ${session} (>=${ob})`;
+    else if (Number(rsi) <= os) rsiState = `QUÁ BÁN ${session} (<=${os})`;
+    else if (Number(rsi) >= 46 && Number(rsi) <= 54) rsiState = 'Nhiễu Sideway (46-54)';
 
-  const lines = out.trim().split('\n').map((l) => l.trim()).filter(Boolean);
-  const winLine = lines.find((l) => l.toUpperCase().startsWith('WINRATE:'));
-  const bodyLines = lines.filter((l) => !l.toUpperCase().startsWith('WINRATE:'));
-  const winRate = winLine ? winLine.replace(/^WINRATE:\s*/i, '').trim() : 'Đã quét';
-  return { winRate, text: bodyLines.join('\n') };
+    const ha = [];
+    for (let i = 0; i < candles.length; i++) {
+      const cur = candles[i];
+      const c = (cur.o + cur.h + cur.l + cur.c) / 4;
+      const o = i === 0 ? (cur.o + cur.c) / 2 : (ha[i - 1].o + ha[i - 1].c) / 2;
+      ha.push({ o, c, bull: c >= o });
+    }
+    const last3 = ha.slice(-3);
+    const haColors = last3.map((x) => (x.bull ? 'XANH' : 'ĐỎ')).join(' -> ');
+    const haTrend = last3.every((x) => x.bull) ? 'TĂNG mạnh' : last3.every((x) => !x.bull) ? 'GIẢM mạnh' : 'Đổi màu (Nhiễu)';
+
+    const r20 = candles.slice(-20);
+    const high20 = Math.max(...r20.map((x) => x.h)).toFixed(cfg.dec);
+    const low20 = Math.min(...r20.map((x) => x.l)).toFixed(cfg.dec);
+
+    const minAll = Math.min(...candles.map((x) => x.l));
+    const maxAll = Math.max(...candles.map((x) => x.h));
+    const step = (maxAll - minAll) / 10 || 0.1;
+    const buckets = Array(10).fill(0);
+    candles.forEach((x) => { buckets[Math.min(9, Math.floor((x.c - minAll) / step))] += x.v; });
+    const poc = (minAll + step * (buckets.indexOf(Math.max(...buckets)) + 0.5)).toFixed(cfg.dec);
+
+    return `RSI(14): ${rsi} [${rsiState}] | Heikin Ashi: ${haColors} (${haTrend}) | SMC 20 nến: Đỉnh ${high20} - Đáy ${low20} | Volume POC: ${poc}`;
+  } catch {
+    return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
+  }
 }
