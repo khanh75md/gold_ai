@@ -43,92 +43,75 @@ export function getAutoDailyNewsVN() {
   return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
 }
 
-function fetchFast(url, ms = 1500) {
+function fetchFast(url, ms = 1800) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), ms);
   return fetch(url, { cache: 'no-store', signal: controller.signal }).finally(() => clearTimeout(id));
 }
 
-async function fetchSwissquote(inst, decimals) {
+// Lấy đúng giá BID thực tế khớp với biểu đồ nến trên MT5
+async function fetchSwissquoteBid(inst, decimals) {
   const proto = 'https://';
   const sqHost = ['forex-data-feed', 'swissquote', 'com'].join('.');
-  const url = `${proto}${sqHost}/public-quotes/bboquotes/instrument/${inst}`;
-  const res = await fetchFast(url, 1500);
+  const url = `${proto}${sqHost}/public-quotes/bboquotes/instrument/${inst}?_t=${Date.now()}`;
+  const res = await fetchFast(url, 1800);
   if (!res.ok) throw new Error('SQ fail');
   const data = await res.json();
-  const p = data?.[0]?.spreadProfilePrices?.[0];
+  const profiles = data?.[0]?.spreadProfilePrices || [];
+  // Ưu tiên tài khoản Standard/Prime để khớp spread sàn XM
+  const p = profiles.find((item) => item.spreadProfile === 'standard') || profiles[0];
   if (!p?.bid) throw new Error('No bid');
-  const mid = p.ask ? (Number(p.bid) + Number(p.ask)) / 2 : Number(p.bid);
-  return mid.toFixed(decimals);
+  return Number(p.bid).toFixed(decimals);
 }
 
 async function fetchServerTicker(ticker, decimals) {
-  const res = await fetchFast(`/api/price?ticker=${encodeURIComponent(ticker)}`, 1800);
+  const res = await fetchFast(`/api/price?ticker=${encodeURIComponent(ticker)}&_t=${Date.now()}`, 2000);
   if (!res.ok) throw new Error('Server ticker fail');
   const data = await res.json();
   if (!data?.price) throw new Error('No price');
   return Number(data.price).toFixed(decimals);
 }
 
-async function fetchFxRates() {
-  const proto = 'https://';
-  const fxHost = ['open', 'er-api', 'com'].join('.');
-  const res = await fetchFast(`${proto}${fxHost}/v6/latest/USD`, 1500);
-  if (!res.ok) throw new Error('FX fail');
-  const data = await res.json();
-  if (!data?.rates) throw new Error('No rates');
-  return data.rates;
-}
-
 const priceCache = {};
 
 export async function fetchLiveMarketPrice(selectedSymbol) {
-  const proto = 'https://';
   const now = Date.now();
-  if (priceCache[selectedSymbol] && now - priceCache[selectedSymbol].time < 12000) {
+  // Chỉ giữ cache 3 giây để giá luôn bám sát từng nhịp nến MT5
+  if (priceCache[selectedSymbol] && now - priceCache[selectedSymbol].time < 3000) {
     return priceCache[selectedSymbol].value;
   }
 
   let result = '';
 
   if (selectedSymbol.startsWith('XAUUSD')) {
-    const goldHost = ['api', 'gold-api', 'com'].join('.');
+    // Ưu tiên giá Spot XAU/USD Bid thực tế
     result = await Promise.any([
-      fetchSwissquote('XAU/USD', 2),
-      fetchFast(`${proto}${goldHost}/price/XAU`, 1500)
-        .then((r) => r.json())
-        .then((d) => {
-          if (!d?.price) throw new Error('No gold');
-          return Number(d.price).toFixed(2);
-        }),
+      fetchSwissquoteBid('XAU/USD', 2),
+      fetchServerTicker('XAUUSD=X', 2),
     ]);
   } else if (selectedSymbol.startsWith('USOil')) {
+    // Lấy giá Spot WTI qua Yahoo/Server
     result = await fetchServerTicker('CL=F', 2);
   } else if (selectedSymbol.startsWith('UKOil')) {
+    // Lấy giá Spot Brent qua Yahoo/Server
     result = await fetchServerTicker('BZ=F', 2);
   } else if (selectedSymbol.startsWith('EURUSD')) {
     result = await Promise.any([
-      fetchSwissquote('EUR/USD', 5),
-      fetchFxRates().then((r) => (1 / r.EUR).toFixed(5)),
+      fetchSwissquoteBid('EUR/USD', 5),
+      fetchServerTicker('EURUSD=X', 5),
     ]);
   } else if (selectedSymbol.startsWith('GBPUSD')) {
     result = await Promise.any([
-      fetchSwissquote('GBP/USD', 5),
-      fetchFxRates().then((r) => (1 / r.GBP).toFixed(5)),
+      fetchSwissquoteBid('GBP/USD', 5),
+      fetchServerTicker('GBPUSD=X', 5),
     ]);
   } else if (selectedSymbol.startsWith('USDJPY')) {
     result = await Promise.any([
-      fetchSwissquote('USD/JPY', 3),
-      fetchFxRates().then((r) => Number(r.JPY).toFixed(3)),
+      fetchSwissquoteBid('USD/JPY', 3),
+      fetchServerTicker('USDJPY=X', 3),
     ]);
   } else if (selectedSymbol.startsWith('DXY')) {
-    result = await Promise.any([
-      fetchServerTicker('DX-Y.NYB', 2),
-      fetchFxRates().then((r) => {
-        const dxy = 50.14348112 * Math.pow(r.EUR, 0.576) * Math.pow(r.JPY, 0.136) * Math.pow(r.GBP, 0.119) * Math.pow(r.CAD, 0.091) * Math.pow(r.SEK, 0.042) * Math.pow(r.CHF, 0.036);
-        return dxy.toFixed(2);
-      }),
-    ]);
+    result = await fetchServerTicker('DX-Y.NYB', 2);
   } else {
     throw new Error('Mã không hỗ trợ');
   }
@@ -136,9 +119,3 @@ export async function fetchLiveMarketPrice(selectedSymbol) {
   priceCache[selectedSymbol] = { value: result, time: Date.now() };
   return result;
 }
-
-// Tải ngầm trước giá Dầu WTI và Brent ngay sau khi mở trang 0.5 giây
-setTimeout(() => {
-  fetchLiveMarketPrice('USOil (Dầu WTI)').catch(() => {});
-  fetchLiveMarketPrice('UKOil (Dầu Brent)').catch(() => {});
-}, 500);
