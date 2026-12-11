@@ -80,21 +80,26 @@ export default function App() {
 
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
-      const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}.
-QUY TẮC VÀO LỆNH THỰC CHIẾN:
-1. Nếu 3 nến Heikin Ashi cùng màu XANH (sóng tăng rõ): Cho lệnh BUY (nếu RSI < 68) hoặc BUY LIMIT (nếu RSI >= 68 đón hồi về POC). Đồng thời tính thêm 1 mốc BUY STOP đặt trên đỉnh cản SMC 2-3 giá để bắt sóng phá vỡ nếu giá không hồi.
-2. Nếu 3 nến Heikin Ashi cùng màu ĐỎ (sóng giảm rõ): Cho lệnh SELL (nếu RSI > 32) hoặc SELL LIMIT (nếu RSI <= 32 đón hồi về POC). Đồng thời tính thêm 1 mốc SELL STOP đặt dưới đáy cản SMC 2-3 giá để bắt sóng phá vỡ.
-3. Chỉ báo ĐỨNG NGOÀI khi Heikin Ashi đổi màu liên tục (nhiễu) HOẶC sắp ra tin đỏ mạnh trong vòng 20 phút tới so với ${clock}.
+            const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}.
+QUY TẮC TOÁN HỌC BẮT BUỘC (TUYỆT ĐỐI KHÔNG ĐƯỢC SAI):
+- Nếu là lệnh BUY hoặc BUY LIMIT: Bắt buộc SL < ENTRY < TP1 < TP2.
+- Nếu là lệnh SELL hoặc SELL LIMIT: Bắt buộc SL > ENTRY > TP1 > TP2.
+- Khoảng cách hồi của lệnh LIMIT không được quá xa giá hiện tại ${cur} (M5: cách 2-4 giá; M15: cách 4-8 giá; H1: cách 8-15 giá; H4: cách 15-25 giá). Tuyệt đối không lấy đáy/đỉnh quá xa làm Entry.
+
+CHIẾN LƯỢC VÀO LỆNH:
+1. Nếu Heikin Ashi XANH: Nếu RSI chưa chạm ngưỡng quá mua của ${session} thì báo BUY ngay quanh ${cur}; nếu RSI đã chạm quá mua thì báo BUY LIMIT đón hồi nhẹ 4-8 giá. Kèm 1 kèo BUY STOP trên đỉnh cản gần nhất 2-3 giá.
+2. Nếu Heikin Ashi ĐỎ: Nếu RSI chưa chạm ngưỡng quá bán của ${session} thì báo SELL ngay quanh ${cur}; nếu RSI đã chạm quá bán thì báo SELL LIMIT đón hồi nhẹ 4-8 giá. Kèm 1 kèo SELL STOP dưới đáy cản gần nhất 2-3 giá.
 
 TRẢ LỜI ĐÚNG 8 DÒNG SAU:
-WINRATE: [0-100]% ([Cao/Trung bình/Nhiễu])
-• LỆNH CHÍNH: [BUY / BUY LIMIT / SELL / SELL LIMIT / ĐỨNG NGOÀI]
-• ENTRY: [Vùng giá vào lệnh quanh ${cur}]
-• SL: [Cắt lỗ sau đáy/đỉnh gần nhất]
-• TP1 / TP2: [Chốt lời 1 / 2]
-• KÈO PHÁ VỠ (STOP): [BUY STOP hoặc SELL STOP tại mốc giá vượt cản + SL/TP nếu giá chạy thẳng không hồi]
-• HỦY LỆNH: [Hủy Limit nếu giá chạm TP1 hoặc khớp lệnh Stop hoặc sau 30p/60p/3h/8h]
-• LÝ DO: [Tối đa 16 từ về HA + RSI + SMC/POC]`;
+WINRATE: [60-90]% ([Cao/Khả thi])
+• LỆNH CHÍNH: [BUY / BUY LIMIT / SELL / SELL LIMIT]
+• ENTRY: [Mức giá chuẩn sát ${cur}]
+• SL: [Mức cắt lỗ đúng chiều]
+• TP1 / TP2: [Chốt lời 1 / 2 đúng chiều]
+• KÈO PHÁ VỠ (STOP): [BUY STOP hoặc SELL STOP + SL + TP đúng chiều]
+• HỦY LỆNH: [Hủy Limit nếu chạm TP1 hoặc khớp Stop hoặc sau 30p/60p/3h/8h]
+• LÝ DO: [Tối đa 16 từ về HA + RSI + SMC]`;
+
 
 
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
