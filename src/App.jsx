@@ -193,16 +193,19 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Nhiễu-Đứng ngoài])
             </div>
             <div className="form-group">
               <label>Xác suất lệnh (%)</label>
-              <input type="text" className="form-control" readOnly value={winRate} style={{ color: '#d4af37', fontWeight: 700, textAlign: 'center', backgroundColor: 'rgba(212, 175, 55, 0.08)' }} />
-            </div>
+                          <input type="text" className="form-control" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
-          <div className="form-group" style={{ marginBottom: '8px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-              <label style={{ marginBottom: 0 }}>Lịch tin tức hôm nay (VN)</label>
-              <span onClick={() => setNote(getAutoDailyNewsVN().text)} style={{ fontSize: '0.72rem', color: '#d4af37', cursor: 'pointer', fontWeight: 600 }}>Mặc định</span>
-            </div>
-            {dailyNews.hasNews && dailyNews.list.length > 0 && (
-              <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '4px' }}>
-                {dailyNews.list.map((item) => (<button key={item} type="button" onClick={() => addNews(item)} style={CHIP_CSS}>+ {item}</button>))}
-              </div>
-            )}
+          <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>{loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}</button>
+          {error && <div className="error-banner">{error}</div>}
+        </section>
+        {result && (
+          <section className="card">
+            <div className="result-header"><span className="result-title">🎯 {symbol} • {tf} • {session}</span></div>
+            <div className="result-content">{result}</div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
