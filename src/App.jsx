@@ -52,7 +52,6 @@ export default function App() {
     refreshPrice(symbol);
   }, [symbol, refreshPrice]);
 
-  // Tự động học độ lệch XM khi người dùng chỉnh sửa giá trực tiếp trên ô input
   const handlePriceManualChange = (newVal) => {
     setPrice(newVal);
     const numNew = Number(newVal);
@@ -204,3 +203,4 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
         </section>
         {result && (
           <section className="card">
+            <div className="result-header"><span className="result-title">🎯 {symbol} • {tf} • {session}</span></div>
