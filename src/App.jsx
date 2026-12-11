@@ -80,7 +80,20 @@ export default function App() {
 
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
-      const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá thị trường hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}. Quy tắc: Tính Entry, SL, TP1, TP2 bám sát tuyệt đối mức giá ${cur}. Thuận Heikin Ashi + SMC + POC. Nếu HA đổi màu liên tục hoặc RSI nhiễu (46-54) hoặc sắp ra tin trong 30p tới so với ${clock}, báo ĐỨNG NGOÀI (<50%).\nTRẢ LỜI ĐÚNG 6 DÒNG:\nWINRATE: [0-100]% ([Cao/Trung bình/Nhiễu])\n• LỆNH: [BUY/SELL/ĐỨNG NGOÀI]\n• ENTRY: [Vùng giá sát ${cur}]\n• SL: [Cắt lỗ sau SMC]\n• TP1 / TP2: [Chốt lời 1 / 2]\n• LÝ DO: [Tối đa 16 từ về RSI + HA + SMC/POC + Tin]`;
+            const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}.
+QUY TẮC VÀO LỆNH THỰC CHIẾN:
+1. Nếu 3 nến Heikin Ashi cùng màu XANH (xu hướng tăng rõ): Ưu tiên ra lệnh BUY (nếu RSI đang cao >68 thì đặt Entry BUY LIMIT chờ hồi nhẹ 3-5 giá về vùng hỗ trợ/POC, KHÔNG báo đứng ngoài).
+2. Nếu 3 nến Heikin Ashi cùng màu ĐỎ (xu hướng giảm rõ): Ưu tiên ra lệnh SELL (nếu RSI thấp <32 thì đặt Entry SELL LIMIT chờ hồi lên kháng cự).
+3. Chỉ báo ĐỨNG NGOÀI khi Heikin Ashi đổi màu liên tục (nhiễu) HOẶC sắp ra tin đỏ mạnh trong vòng 20 phút tới so với ${clock}.
+
+TRẢ LỜI ĐÚNG 6 DÒNG:
+WINRATE: [0-100]% ([Cao/Trung bình/Nhiễu])
+• LỆNH: [BUY / BUY LIMIT / SELL / SELL LIMIT / ĐỨNG NGOÀI]
+• ENTRY: [Vùng giá vào lệnh quanh ${cur}]
+• SL: [Cắt lỗ sau đáy/đỉnh gần nhất]
+• TP1 / TP2: [Chốt lời 1 / 2]
+• LÝ DO: [Tối đa 16 từ về HA + RSI + SMC/POC]`;
+
 
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
       const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash'];
