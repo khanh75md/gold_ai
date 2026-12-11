@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { fetchLiveMarketPrice, fetchTechIndicators, getAutoDailyNewsVN } from './priceApi';
+import { fetchLiveMarketPrice, fetchTechIndicators, getAutoDailyNewsVN, getSavedOffset, saveOffset, getSymbolDecimals } from './priceApi';
 import SniperCard from './SniperCard';
 
 function getSessionVN() {
@@ -18,6 +18,7 @@ export default function App() {
   const [symbol, setSymbol] = useState('XAUUSD (Vàng)');
   const [price, setPrice] = useState('');
   const [status, setStatus] = useState('');
+  const [offset, setOffset] = useState(() => getSavedOffset('XAUUSD (Vàng)'));
   const [tf, setTf] = useState('M15');
   const [session, setSession] = useState(getSessionVN);
   const [winRate, setWinRate] = useState('-- %');
@@ -45,8 +46,25 @@ export default function App() {
     const n = getAutoDailyNewsVN();
     setNews(n);
     setNote(n.text);
+    setOffset(getSavedOffset(symbol));
     loadPrice(symbol);
   }, [symbol, loadPrice]);
+
+  const onStepOffset = (dir) => {
+    const dec = getSymbolDecimals(symbol);
+    let step = 0.0005;
+    if (symbol.startsWith('XAUUSD')) step = 0.5;
+    else if (symbol.startsWith('USOil') || symbol.startsWith('UKOil') || symbol.startsWith('DXY')) step = 0.1;
+    else if (symbol.startsWith('USDJPY')) step = 0.05;
+
+    const delta = dir * step;
+    const nextOff = Number((offset + delta).toFixed(dec));
+    setOffset(nextOff);
+    saveOffset(symbol, nextOff);
+    if (price && !isNaN(Number(price))) {
+      setPrice((Number(price) + delta).toFixed(dec));
+    }
+  };
 
   const onScan = async () => {
     const rawKey = import.meta.env.VITE_GEMINI_API_KEY;
@@ -101,6 +119,7 @@ export default function App() {
       onSymbolChange={(s) => { setSymbol(s); setPrice(''); setWinRate('-- %'); }}
       tf={tf} setTf={setTf} session={session} setSession={setSession}
       price={price} status={status} onRefreshPrice={() => loadPrice(symbol)}
+      offset={offset} onStepOffset={onStepOffset}
       winRate={winRate} news={news} note={note} setNote={setNote} onResetNews={() => setNote(getAutoDailyNewsVN().text)}
       loading={loading} onScan={onScan} error={error} result={result}
     />
