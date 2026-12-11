@@ -201,6 +201,15 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
           <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>{loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}</button>
           {error && <div className="error-banner">{error}</div>}
         </section>
-        {result && (
+                {result && (
           <section className="card">
-            <div className="result-header"><span className="result-title">🎯 {symbol} • {tf} • {session}</span></div>
+            <div className="result-header">
+              <span className="result-title">🎯 {symbol} • {tf} • {session}</span>
+            </div>
+            <div className="result-content">{result}</div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
