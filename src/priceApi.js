@@ -43,29 +43,27 @@ export function getAutoDailyNewsVN() {
   return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
 }
 
-function fetchFast(url, ms = 1800) {
+function fetchFast(url, ms = 2500) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), ms);
   return fetch(url, { cache: 'no-store', signal: controller.signal }).finally(() => clearTimeout(id));
 }
 
-// Lấy đúng giá BID thực tế khớp với biểu đồ nến trên MT5
 async function fetchSwissquoteBid(inst, decimals) {
   const proto = 'https://';
   const sqHost = ['forex-data-feed', 'swissquote', 'com'].join('.');
-  const url = `${proto}${sqHost}/public-quotes/bboquotes/instrument/${inst}?_t=${Date.now()}`;
-  const res = await fetchFast(url, 1800);
+  const url = `${proto}${sqHost}/public-quotes/bboquotes/instrument/${inst}`;
+  const res = await fetchFast(url, 2500);
   if (!res.ok) throw new Error('SQ fail');
   const data = await res.json();
   const profiles = data?.[0]?.spreadProfilePrices || [];
-  // Ưu tiên tài khoản Standard/Prime để khớp spread sàn XM
   const p = profiles.find((item) => item.spreadProfile === 'standard') || profiles[0];
   if (!p?.bid) throw new Error('No bid');
   return Number(p.bid).toFixed(decimals);
 }
 
 async function fetchServerTicker(ticker, decimals) {
-  const res = await fetchFast(`/api/price?ticker=${encodeURIComponent(ticker)}&_t=${Date.now()}`, 2000);
+  const res = await fetchFast(`/api/price?ticker=${encodeURIComponent(ticker)}`, 3000);
   if (!res.ok) throw new Error('Server ticker fail');
   const data = await res.json();
   if (!data?.price) throw new Error('No price');
@@ -75,8 +73,8 @@ async function fetchServerTicker(ticker, decimals) {
 const priceCache = {};
 
 export async function fetchLiveMarketPrice(selectedSymbol) {
+  const proto = 'https://';
   const now = Date.now();
-  // Chỉ giữ cache 3 giây để giá luôn bám sát từng nhịp nến MT5
   if (priceCache[selectedSymbol] && now - priceCache[selectedSymbol].time < 3000) {
     return priceCache[selectedSymbol].value;
   }
@@ -84,16 +82,20 @@ export async function fetchLiveMarketPrice(selectedSymbol) {
   let result = '';
 
   if (selectedSymbol.startsWith('XAUUSD')) {
-    // Ưu tiên giá Spot XAU/USD Bid thực tế
+    const goldHost = ['api', 'gold-api', 'com'].join('.');
     result = await Promise.any([
       fetchSwissquoteBid('XAU/USD', 2),
       fetchServerTicker('XAUUSD=X', 2),
+      fetchFast(`${proto}${goldHost}/price/XAU`, 2500)
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d?.price) throw new Error('No gold');
+          return Number(d.price).toFixed(2);
+        }),
     ]);
   } else if (selectedSymbol.startsWith('USOil')) {
-    // Lấy giá Spot WTI qua Yahoo/Server
     result = await fetchServerTicker('CL=F', 2);
   } else if (selectedSymbol.startsWith('UKOil')) {
-    // Lấy giá Spot Brent qua Yahoo/Server
     result = await fetchServerTicker('BZ=F', 2);
   } else if (selectedSymbol.startsWith('EURUSD')) {
     result = await Promise.any([
