@@ -46,18 +46,8 @@ export async function fetchLiveMarketPrice(sym) {
   const proto = 'https://';
   let raw = null;
 
-  // 1. Twelve Data (tên miền đầy đủ https://twelvedata.com)
-  if (tdKey && cfg.td) {
-    try {
-      const tdHost = ['api', 'twelvedata', 'com'].join('.');
-      const r = await fetch(`${proto}${tdHost}/price?symbol=${encodeURIComponent(cfg.td)}&apikey=${encodeURIComponent(tdKey.trim())}`, { cache: 'no-store' });
-      const d = await r.json();
-      if (d?.price && !d?.code) raw = Number(d.price);
-    } catch {}
-  }
-
-  // 2. Swissquote Bid thực tế (tên miền đầy đủ https://swissquote.com)
-  if (raw === null && cfg.sq) {
+  // 1. Ưu tiên Swissquote Bid thực tế (Không giới hạn lượt gọi/phút, nhảy giá từng giây)
+  if (cfg.sq) {
     try {
       const sqHost = ['forex-data-feed', 'swissquote', 'com'].join('.');
       const r = await fetch(`${proto}${sqHost}/public-quotes/bboquotes/instrument/${cfg.sq}`, { cache: 'no-store' });
@@ -68,10 +58,20 @@ export async function fetchLiveMarketPrice(sym) {
     } catch {}
   }
 
+  // 2. Dự phòng qua Twelve Data (kèm timestamp chống cache)
+  if (raw === null && tdKey && cfg.td) {
+    try {
+      const tdHost = ['api', 'twelvedata', 'com'].join('.');
+      const r = await fetch(`${proto}${tdHost}/price?symbol=${encodeURIComponent(cfg.td)}&apikey=${encodeURIComponent(tdKey.trim())}&_t=${Date.now()}`, { cache: 'no-store' });
+      const d = await r.json();
+      if (d?.price && !d?.code) raw = Number(d.price);
+    } catch {}
+  }
+
   // 3. Server Vercel (/api/price) cho Dầu & DXY
   if (raw === null && cfg.yahoo) {
     try {
-      const r = await fetch(`/api/price?ticker=${encodeURIComponent(cfg.yahoo)}`, { cache: 'no-store' });
+      const r = await fetch(`/api/price?ticker=${encodeURIComponent(cfg.yahoo)}&_t=${Date.now()}`, { cache: 'no-store' });
       const d = await r.json();
       if (d?.price) raw = Number(d.price);
     } catch {}
