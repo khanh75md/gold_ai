@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { fetchLiveMarketPrice, getAutoDailyNewsVN, getSavedOffset, saveOffset, getSymbolDecimals } from './priceApi';
+import { fetchLiveMarketPrice, fetchTechnicalSummary, getAutoDailyNewsVN, getSavedOffset, saveOffset, getSymbolDecimals } from './priceApi';
 
 function getAutoSessionVN() {
   const vnTime = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
@@ -87,17 +87,27 @@ export default function App() {
       } catch {}
     }
 
+    // Lấy dữ liệu kỹ thuật thật (RSI theo phiên, Heikin Ashi, SMC, Volume Profile)
+    const techData = await fetchTechnicalSummary(symbol, tf, session);
     const clock = getTimeVN();
+
     const prompt = `Chuyên gia Sniper MT5 sàn XM. Mã: ${symbol} | Giá hiện tại: ${activePrice || 'Tự cập nhật'} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin tức: ${note}.
-Bám sát giá ${activePrice} để tính Entry, SL, TP1/TP2 và đánh giá xác suất thắng (0-100%). Nếu sắp ra tin mạnh trong 30p tới so với ${clock}, cảnh báo ĐỨNG NGOÀI và hạ tỷ lệ dưới 50%.
+
+DỮ LIỆU KỸ THUẬT THỰC TẾ (50 NẾN GẦN NHẤT):
+${techData}
+
+QUY TẮC LỌC NHIỄU & VÀO LỆNH:
+1. Chỉ vào lệnh thuận màu nến Heikin Ashi + cấu trúc SMC + hỗ trợ/kháng cự POC.
+2. Nếu Heikin Ashi đổi màu liên tục hoặc RSI nằm vùng nhiễu Sideway (46-54) hoặc sắp ra tin mạnh trong 30p tới so với ${clock}: BẮT BUỘC báo ĐỨNG NGOÀI và hạ tỷ lệ dưới 50%.
+3. Chỉ đánh đảo chiều khi RSI chạm đúng ngưỡng quá mua/quá bán của ${session} kết hợp quét thanh khoản SMC (Swing High/Low).
 
 TRẢ LỜI ĐÚNG ĐỊNH DẠNG SAU (KHÔNG VIẾT THÊM):
-WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
+WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Nhiễu-Đứng ngoài])
 • LỆNH: [BUY / SELL / ĐỨNG NGOÀI]
 • ENTRY: [Vùng giá quanh ${activePrice}]
-• SL: [Điểm cắt lỗ]
-• TP1 / TP2: [Chốt lời 1 / Chốt lời 2]
-• LÝ DO & TIN TỨC: [Tối đa 15 từ về cản & giờ ra tin]`;
+• SL: [Điểm cắt lỗ sau đỉnh/đáy SMC]
+• TP1 / TP2: [Chốt lời 1 / Chốt lời 2 theo POC & thanh khoản]
+• LÝ DO KỸ THUẬT: [Tối đa 18 từ tổng hợp RSI + HA + SMC/POC + Tin tức]`;
 
     try {
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
@@ -109,7 +119,7 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
         const res = await fetch(`https://${host}/v1beta/models/${m}:generateContent?key=${encodeURIComponent(rawKey.trim())}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 220 } }),
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.25, maxOutputTokens: 240 } }),
         });
         const data = await res.json();
         if (res.ok) {
@@ -196,20 +206,3 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
                 {dailyNews.list.map((item) => (<button key={item} type="button" onClick={() => addNews(item)} style={CHIP_CSS}>+ {item}</button>))}
               </div>
             )}
-            <input type="text" className="form-control" value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
-          <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>{loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}</button>
-          {error && <div className="error-banner">{error}</div>}
-        </section>
-                {result && (
-          <section className="card">
-            <div className="result-header">
-              <span className="result-title">🎯 {symbol} • {tf} • {session}</span>
-            </div>
-            <div className="result-content">{result}</div>
-          </section>
-        )}
-      </main>
-    </div>
-  );
-}
