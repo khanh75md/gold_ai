@@ -80,18 +80,20 @@ export default function App() {
 
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
-            const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}.
+                 const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}.
 QUY TẮC VÀO LỆNH THỰC CHIẾN:
-1. Nếu 3 nến Heikin Ashi cùng màu XANH (xu hướng tăng rõ): Ưu tiên ra lệnh BUY (nếu RSI đang cao >68 thì đặt Entry BUY LIMIT chờ hồi nhẹ 3-5 giá về vùng hỗ trợ/POC, KHÔNG báo đứng ngoài).
+1. Nếu 3 nến Heikin Ashi cùng màu XANH (xu hướng tăng rõ): Ưu tiên ra lệnh BUY (nếu RSI đang cao >68 thì đặt Entry BUY LIMIT chờ hồi nhẹ về vùng hỗ trợ/POC).
 2. Nếu 3 nến Heikin Ashi cùng màu ĐỎ (xu hướng giảm rõ): Ưu tiên ra lệnh SELL (nếu RSI thấp <32 thì đặt Entry SELL LIMIT chờ hồi lên kháng cự).
 3. Chỉ báo ĐỨNG NGOÀI khi Heikin Ashi đổi màu liên tục (nhiễu) HOẶC sắp ra tin đỏ mạnh trong vòng 20 phút tới so với ${clock}.
+4. Với lệnh LIMIT: Phải xác định rõ mốc giá HỦY LỆNH thực tế (nếu giá không hồi về đón Entry mà chạy thẳng vượt qua mốc cản/TP1 hoặc phá vỡ cấu trúc thì hủy lệnh chờ).
 
-TRẢ LỜI ĐÚNG 6 DÒNG:
+TRẢ LỜI ĐÚNG 7 DÒNG SAU:
 WINRATE: [0-100]% ([Cao/Trung bình/Nhiễu])
 • LỆNH: [BUY / BUY LIMIT / SELL / SELL LIMIT / ĐỨNG NGOÀI]
 • ENTRY: [Vùng giá vào lệnh quanh ${cur}]
 • SL: [Cắt lỗ sau đáy/đỉnh gần nhất]
 • TP1 / TP2: [Chốt lời 1 / 2]
+• HỦY LỆNH: [Mốc giá cụ thể nếu giá chạy qua mà chưa khớp Limit thì hủy (hoặc "Không áp dụng" nếu vào lệnh trực tiếp)]
 • LÝ DO: [Tối đa 16 từ về HA + RSI + SMC/POC]`;
 
 
