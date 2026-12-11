@@ -14,16 +14,7 @@ function getTimeVN() {
   return new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
 }
 
-const CHIP_CSS = {
-  background: 'rgba(212,175,55,0.12)',
-  border: '1px solid rgba(212,175,55,0.4)',
-  color: '#f3e5ab',
-  borderRadius: '99px',
-  padding: '3px 9px',
-  fontSize: '0.72rem',
-  whiteSpace: 'nowrap',
-  cursor: 'pointer',
-};
+const CHIP_CSS = { background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.4)', color: '#f3e5ab', borderRadius: '99px', padding: '3px 9px', fontSize: '0.72rem', whiteSpace: 'nowrap', cursor: 'pointer' };
 
 export default function App() {
   const [symbol, setSymbol] = useState('XAUUSD (Vàng)');
@@ -100,10 +91,7 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
         const res = await fetch(`https://${host}/v1beta/models/${m}:generateContent?key=${encodeURIComponent(rawKey.trim())}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.3, maxOutputTokens: 220 },
-          }),
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 220 } }),
         });
         const data = await res.json();
         if (res.ok) {
@@ -127,7 +115,6 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
         const fallbackMatch = out.match(/(\d{1,3}%)/);
         setWinRate(fallbackMatch ? fallbackMatch[1] : 'Đã quét');
       }
-
       setResult(bodyLines.join('\n'));
     } catch (err) {
       setError(`Lỗi: ${err?.message || String(err)}`);
@@ -148,15 +135,7 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
           <div className="grid-mobile">
             <div className="form-group">
               <label>Mã giao dịch</label>
-              <select
-                className="form-control"
-                value={symbol}
-                onChange={(e) => {
-                  setSymbol(e.target.value);
-                  setPrice('');
-                  setWinRate('-- %');
-                }}
-              >
+              <select className="form-control" value={symbol} onChange={(e) => { setSymbol(e.target.value); setPrice(''); setWinRate('-- %'); }}>
                 <option value="XAUUSD (Vàng)">🟡 XAUUSD (Vàng)</option>
                 <option value="USOil (Dầu WTI)">🛢️ USOil (Dầu WTI)</option>
                 <option value="UKOil (Dầu Brent)">🛢️ UKOil (Dầu Brent)</option>
@@ -166,87 +145,51 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
                 <option value="USDJPY">💴 USD/JPY</option>
               </select>
             </div>
-
             <div className="form-group">
               <label>Khung / Phiên</label>
               <div style={{ display: 'flex', gap: '4px' }}>
                 <select className="form-control" style={{ padding: '8px 4px' }} value={tf} onChange={(e) => setTf(e.target.value)}>
-                  <option value="M5">M5</option>
-                  <option value="M15">M15</option>
-                  <option value="H1">H1</option>
-                  <option value="H4">H4</option>
+                  <option value="M5">M5</option><option value="M15">M15</option><option value="H1">H1</option><option value="H4">H4</option>
                 </select>
                 <select className="form-control" style={{ padding: '8px 4px' }} value={session} onChange={(e) => setSession(e.target.value)}>
-                  <option value="Phiên Á">Á</option>
-                  <option value="Phiên Âu">Âu</option>
-                  <option value="Giao phiên Âu-Mỹ">Âu-Mỹ</option>
-                  <option value="Phiên Mỹ">Mỹ</option>
+                  <option value="Phiên Á">Á</option><option value="Phiên Âu">Âu</option><option value="Giao phiên Âu-Mỹ">Âu-Mỹ</option><option value="Phiên Mỹ">Mỹ</option>
                 </select>
               </div>
             </div>
-
             <div className="form-group">
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                 <label style={{ marginBottom: 0 }}>Giá trực tiếp</label>
-                <span onClick={() => refreshPrice(symbol)} style={{ fontSize: '0.7rem', color: '#d4af37', cursor: 'pointer', fontWeight: 600 }}>
-                  {priceStatus}
-                </span>
+                <span onClick={() => refreshPrice(symbol)} style={{ fontSize: '0.7rem', color: '#d4af37', cursor: 'pointer', fontWeight: 600 }}>{priceStatus}</span>
               </div>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Đang tải giá..."
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-              />
+              <input type="text" className="form-control" placeholder="Đang tải giá..." value={price} onChange={(e) => setPrice(e.target.value)} />
             </div>
-
             <div className="form-group">
               <label>Xác suất lệnh (%)</label>
-              <input
-                type="text"
-                className="form-control"
-                readOnly
-                value={winRate}
-                style={{
-                  color: '#d4af37',
-                  fontWeight: 700,
-                  textAlign: 'center',
-                  backgroundColor: 'rgba(212, 175, 55, 0.08)',
-                }}
-              />
+              <input type="text" className="form-control" readOnly value={winRate} style={{ color: '#d4af37', fontWeight: 700, textAlign: 'center', backgroundColor: 'rgba(212, 175, 55, 0.08)' }} />
             </div>
           </div>
-
           <div className="form-group" style={{ marginBottom: '8px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
               <label style={{ marginBottom: 0 }}>Lịch tin tức hôm nay (VN)</label>
-              <span onClick={() => setNote(getAutoDailyNewsVN().text)} style={{ fontSize: '0.72rem', color: '#d4af37', cursor: 'pointer', fontWeight: 600 }}>
-                Mặc định
-              </span>
+              <span onClick={() => setNote(getAutoDailyNewsVN().text)} style={{ fontSize: '0.72rem', color: '#d4af37', cursor: 'pointer', fontWeight: 600 }}>Mặc định</span>
             </div>
             {dailyNews.hasNews && dailyNews.list.length > 0 && (
               <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '4px' }}>
-                {dailyNews.list.map((item) => (
-                  <button key={item} type="button" onClick={() => addNews(item)} style={CHIP_CSS}>
-                    + {item}
-                  </button>
-                ))}
+                {dailyNews.list.map((item) => (<button key={item} type="button" onClick={() => addNews(item)} style={CHIP_CSS}>+ {item}</button>))}
               </div>
             )}
             <input type="text" className="form-control" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
-
-          <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>
-            {loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}
-          </button>
-
+          <button className="btn-gold" onClick={handleAnalyze} disabled={loading}>{loading ? `⏳ ĐANG QUÉT ${symbol}...` : `⚡ QUÉT LỆNH ${symbol}`}</button>
           {error && <div className="error-banner">{error}</div>}
         </section>
-
         {result && (
           <section className="card">
-            <div className="result-header">
-              <span className="result-title">🎯 {symbol} • {tf} • {session}</span>
-            </div>
+            <div className="result-header"><span className="result-title">🎯 {symbol} • {tf} • {session}</span></div>
             <div className="result-content">{result}</div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
