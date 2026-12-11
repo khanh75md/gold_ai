@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { fetchLiveMarketPrice, getAutoDailyNewsVN } from './priceApi';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { fetchLiveMarketPrice, getAutoDailyNewsVN, getSavedOffset, saveOffset, getSymbolDecimals } from './priceApi';
 
 function getAutoSessionVN() {
   const vnTime = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
@@ -28,13 +28,16 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
+  const lastFetchedPriceRef = useRef(null);
 
   const refreshPrice = useCallback(async (sym) => {
     setPriceStatus('↻ ...');
     try {
       const p = await fetchLiveMarketPrice(sym);
       setPrice(p);
-      setPriceStatus(`↻ Live ${getTimeVN()}`);
+      lastFetchedPriceRef.current = Number(p);
+      const off = getSavedOffset(sym);
+      setPriceStatus(off !== 0 ? `↻ XM (${off > 0 ? '+' : ''}${off})` : `↻ Live ${getTimeVN()}`);
     } catch {
       setPriceStatus('↻ Nhập tay');
     }
@@ -45,8 +48,25 @@ export default function App() {
     const newsInfo = getAutoDailyNewsVN();
     setDailyNews(newsInfo);
     setNote(newsInfo.text);
+    lastFetchedPriceRef.current = null;
     refreshPrice(symbol);
   }, [symbol, refreshPrice]);
+
+  // Tự động học độ lệch XM khi người dùng chỉnh sửa giá trực tiếp trên ô input
+  const handlePriceManualChange = (newVal) => {
+    setPrice(newVal);
+    const numNew = Number(newVal);
+    if (lastFetchedPriceRef.current !== null && !isNaN(numNew) && numNew > 0) {
+      const dec = getSymbolDecimals(symbol);
+      const currentOff = getSavedOffset(symbol);
+      const rawBase = lastFetchedPriceRef.current - currentOff;
+      const newOffset = Number((numNew - rawBase).toFixed(dec));
+      if (Math.abs(newOffset) < rawBase * 0.05) {
+        saveOffset(symbol, newOffset);
+        setPriceStatus(newOffset !== 0 ? `↻ XM (${newOffset > 0 ? '+' : ''}${newOffset})` : `↻ Live ${getTimeVN()}`);
+      }
+    }
+  };
 
   const addNews = (item) => {
     setNote((prev) => (!prev || prev.startsWith('Không có tin') ? `Tin: ${item}` : prev.includes(item) ? prev : `${prev} | ${item}`));
@@ -65,7 +85,6 @@ export default function App() {
       try {
         activePrice = await fetchLiveMarketPrice(symbol);
         setPrice(activePrice);
-        setPriceStatus(`↻ Live ${getTimeVN()}`);
       } catch {}
     }
 
@@ -161,7 +180,7 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
                 <label style={{ marginBottom: 0 }}>Giá trực tiếp</label>
                 <span onClick={() => refreshPrice(symbol)} style={{ fontSize: '0.7rem', color: '#d4af37', cursor: 'pointer', fontWeight: 600 }}>{priceStatus}</span>
               </div>
-              <input type="text" className="form-control" placeholder="Đang tải giá..." value={price} onChange={(e) => setPrice(e.target.value)} />
+              <input type="text" className="form-control" placeholder="Đang tải giá..." value={price} onChange={(e) => handlePriceManualChange(e.target.value)} />
             </div>
             <div className="form-group">
               <label>Xác suất lệnh (%)</label>
@@ -185,11 +204,3 @@ WINRATE: [Con số từ 0-100]% ([Cao / Trung bình / Rủi ro])
         </section>
         {result && (
           <section className="card">
-            <div className="result-header"><span className="result-title">🎯 {symbol} • {tf} • {session}</span></div>
-            <div className="result-content">{result}</div>
-          </section>
-        )}
-      </main>
-    </div>
-  );
-}
