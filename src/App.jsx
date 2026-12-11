@@ -222,5 +222,5 @@ WINRATE: [0-100]% ([Cao / Trung bình / Nhiễu])
   const winRate = winLine ? winLine.replace(/^WINRATE:\s*/i, '').trim() : (out.match(/(\d{1,3}%)/)?.[1] || 'Đã quét');
 
   return { winRate, text: bodyLines.join('\n') };
-}  }, []);
+ }, []);
 
