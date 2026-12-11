@@ -76,7 +76,8 @@ export default function App() {
    setStatus('↻ ...');
    try {
      cur = await fetchLiveMarketPrice(symbol);
-     setPrice(cur);
+           setPrice('');
+      setTimeout(() => setPrice(cur), 50);
      lastRef.current = Number(cur);
      const off = getSavedOffset(symbol);
      setStatus(off !== 0 ? `↻ XM (${off > 0 ? '+' : ''}${off})` : `↻ Live ${getTimeVN()}`);
