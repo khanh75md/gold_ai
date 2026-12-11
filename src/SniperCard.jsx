@@ -53,7 +53,7 @@ export default function SniperCard(p) {
                 <label style={{ marginBottom: 0 }}>Giá trực tiếp</label>
                 <span onClick={p.onRefreshPrice} style={{ fontSize: '0.7rem', color: '#d4af37', cursor: 'pointer', fontWeight: 600 }}>{p.status}</span>
               </div>
-              <input type="text" className="form-control" placeholder="Đang tải giá..." value={p.price} onChange={(e) => p.onManualPrice(e.target.value)} />
+              <input type="text" className="form-control" readOnly placeholder="Đang tải giá..." value={p.price} style={{ fontWeight: 700 }} />
             </div>
             <div className="form-group">
               <label>Xác suất lệnh (%)</label>
