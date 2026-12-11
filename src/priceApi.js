@@ -46,28 +46,37 @@ export async function fetchLiveMarketPrice(sym) {
   const proto = 'https://';
   let raw = null;
 
+  // 1. Twelve Data (tên miền đầy đủ https://twelvedata.com)
   if (tdKey && cfg.td) {
     try {
-      const h = ['api', 'twelvedata', 'com'].join('.');
-      const r = await fetch(`${proto}${h}/price?symbol=${encodeURIComponent(cfg.td)}&apikey=${encodeURIComponent(tdKey.trim())}`, { cache: 'no-store' });
+      const tdHost = ['api', 'twelvedata', 'com'].join('.');
+      const r = await fetch(`${proto}${tdHost}/price?symbol=${encodeURIComponent(cfg.td)}&apikey=${encodeURIComponent(tdKey.trim())}`, { cache: 'no-store' });
       const d = await r.json();
       if (d?.price && !d?.code) raw = Number(d.price);
     } catch {}
   }
+
+  // 2. Swissquote Bid thực tế (tên miền đầy đủ https://swissquote.com)
   if (raw === null && cfg.sq) {
     try {
-      const h = ['forex-data-feed', 'swissquote', 'com'].join('.');
-      const r = await fetch(`${proto}${h}/public-quotes/bboquotes/instrument/${cfg.sq}`, { cache: 'no-store' });
+      const sqHost = ['forex-data-feed', 'swissquote', 'com'].join('.');
+      const r = await fetch(`${proto}${sqHost}/public-quotes/bboquotes/instrument/${cfg.sq}`, { cache: 'no-store' });
       const d = await r.json();
-      const bid = d?.[0]?.spreadProfilePrices?.[0]?.bid;
-      if (bid) raw = Number(bid);
+      const profiles = d?.[0]?.spreadProfilePrices || [];
+      const p = profiles.find((i) => i.spreadProfile === 'standard') || profiles[0];
+      if (p?.bid) raw = Number(p.bid);
     } catch {}
   }
+
+  // 3. Server Vercel (/api/price) cho Dầu & DXY
   if (raw === null && cfg.yahoo) {
-    const r = await fetch(`/api/price?ticker=${encodeURIComponent(cfg.yahoo)}`, { cache: 'no-store' });
-    const d = await r.json();
-    if (d?.price) raw = Number(d.price);
+    try {
+      const r = await fetch(`/api/price?ticker=${encodeURIComponent(cfg.yahoo)}`, { cache: 'no-store' });
+      const d = await r.json();
+      if (d?.price) raw = Number(d.price);
+    } catch {}
   }
+
   if (raw === null || isNaN(raw)) throw new Error('Lỗi giá');
   return (raw + off).toFixed(cfg.dec);
 }
@@ -86,8 +95,8 @@ export async function fetchTechIndicators(sym, tf, session) {
   if (!tdKey || !cfg.td) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
 
   try {
-    const h = ['api', 'twelvedata', 'com'].join('.');
-    const u = `https://${h}/time_series?symbol=${encodeURIComponent(cfg.td)}&interval=${mapTf[tf] || '15min'}&outputsize=50&apikey=${encodeURIComponent(tdKey.trim())}`;
+    const tdHost = ['api', 'twelvedata', 'com'].join('.');
+    const u = `https://${tdHost}/time_series?symbol=${encodeURIComponent(cfg.td)}&interval=${mapTf[tf] || '15min'}&outputsize=50&apikey=${encodeURIComponent(tdKey.trim())}`;
     const d = await (await fetch(u, { cache: 'no-store' })).json();
     if (!d?.values || d.values.length < 20) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
 
