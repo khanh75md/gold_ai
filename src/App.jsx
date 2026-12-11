@@ -80,21 +80,22 @@ export default function App() {
 
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
-                       const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}.
+      const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}.
 QUY TẮC VÀO LỆNH THỰC CHIẾN:
-1. Nếu 3 nến Heikin Ashi cùng màu XANH (xu hướng tăng rõ): Ưu tiên ra lệnh BUY (nếu RSI đang cao >68 thì đặt Entry BUY LIMIT chờ hồi nhẹ về vùng hỗ trợ/POC).
-2. Nếu 3 nến Heikin Ashi cùng màu ĐỎ (xu hướng giảm rõ): Ưu tiên ra lệnh SELL (nếu RSI thấp <32 thì đặt Entry SELL LIMIT chờ hồi lên kháng cự).
+1. Nếu 3 nến Heikin Ashi cùng màu XANH (sóng tăng rõ): Cho lệnh BUY (nếu RSI < 68) hoặc BUY LIMIT (nếu RSI >= 68 đón hồi về POC). Đồng thời tính thêm 1 mốc BUY STOP đặt trên đỉnh cản SMC 2-3 giá để bắt sóng phá vỡ nếu giá không hồi.
+2. Nếu 3 nến Heikin Ashi cùng màu ĐỎ (sóng giảm rõ): Cho lệnh SELL (nếu RSI > 32) hoặc SELL LIMIT (nếu RSI <= 32 đón hồi về POC). Đồng thời tính thêm 1 mốc SELL STOP đặt dưới đáy cản SMC 2-3 giá để bắt sóng phá vỡ.
 3. Chỉ báo ĐỨNG NGOÀI khi Heikin Ashi đổi màu liên tục (nhiễu) HOẶC sắp ra tin đỏ mạnh trong vòng 20 phút tới so với ${clock}.
-4. Với lệnh LIMIT: Phải ghi rõ điều kiện HỦY LỆNH nếu chưa khớp: (a) Giá chạy chạm thẳng TP1 hoặc vượt cản SMC, HOẶC (b) Hết thời gian chờ theo khung (M5: 30p, M15: 60p, H1: 3h, H4: 8h) tính từ ${clock}.
 
-TRẢ LỜI ĐÚNG 7 DÒNG SAU:
+TRẢ LỜI ĐÚNG 8 DÒNG SAU:
 WINRATE: [0-100]% ([Cao/Trung bình/Nhiễu])
-• LỆNH: [BUY / BUY LIMIT / SELL / SELL LIMIT / ĐỨNG NGOÀI]
+• LỆNH CHÍNH: [BUY / BUY LIMIT / SELL / SELL LIMIT / ĐỨNG NGOÀI]
 • ENTRY: [Vùng giá vào lệnh quanh ${cur}]
 • SL: [Cắt lỗ sau đáy/đỉnh gần nhất]
 • TP1 / TP2: [Chốt lời 1 / 2]
-• HỦY LỆNH: [Nếu chạm TP1 ([giá TP1]) hoặc sau [30p/60p/3h/8h] (lúc [Giờ VN hết hạn]) chưa khớp (ghi "Không áp dụng" nếu vào lệnh trực tiếp)]
+• KÈO PHÁ VỠ (STOP): [BUY STOP hoặc SELL STOP tại mốc giá vượt cản + SL/TP nếu giá chạy thẳng không hồi]
+• HỦY LỆNH: [Hủy Limit nếu giá chạm TP1 hoặc khớp lệnh Stop hoặc sau 30p/60p/3h/8h]
 • LÝ DO: [Tối đa 16 từ về HA + RSI + SMC/POC]`;
+
 
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
       const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash'];
