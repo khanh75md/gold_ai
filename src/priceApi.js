@@ -43,81 +43,95 @@ export function getAutoDailyNewsVN() {
   return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
 }
 
-function fetchFast(url, ms = 2500) {
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), ms);
-  return fetch(url, { cache: 'no-store', signal: controller.signal }).finally(() => clearTimeout(id));
+export function getSymbolDecimals(sym) {
+  if (sym.startsWith('EURUSD') || sym.startsWith('GBPUSD')) return 5;
+  if (sym.startsWith('USDJPY')) return 3;
+  return 2;
 }
 
-async function fetchSwissquoteBid(inst, decimals) {
-  const proto = 'https://';
-  const sqHost = ['forex-data-feed', 'swissquote', 'com'].join('.');
-  const url = `${proto}${sqHost}/public-quotes/bboquotes/instrument/${inst}`;
-  const res = await fetchFast(url, 2500);
-  if (!res.ok) throw new Error('SQ fail');
-  const data = await res.json();
-  const profiles = data?.[0]?.spreadProfilePrices || [];
-  const p = profiles.find((item) => item.spreadProfile === 'standard') || profiles[0];
-  if (!p?.bid) throw new Error('No bid');
-  return Number(p.bid).toFixed(decimals);
+export function getSavedOffset(sym) {
+  try {
+    const v = localStorage.getItem(`xm_offset_${sym}`);
+    return v ? Number(v) : 0;
+  } catch {
+    return 0;
+  }
 }
 
-async function fetchServerTicker(ticker, decimals) {
-  const res = await fetchFast(`/api/price?ticker=${encodeURIComponent(ticker)}`, 3000);
-  if (!res.ok) throw new Error('Server ticker fail');
-  const data = await res.json();
-  if (!data?.price) throw new Error('No price');
-  return Number(data.price).toFixed(decimals);
+export function saveOffset(sym, val) {
+  try {
+    localStorage.setItem(`xm_offset_${sym}`, String(val));
+  } catch {}
+}
+
+function getSymbolConfig(selectedSymbol) {
+  if (selectedSymbol.startsWith('XAUUSD')) return { td: 'XAU/USD', yahoo: 'XAUUSD=X', dec: 2, sq: 'XAU/USD' };
+  if (selectedSymbol.startsWith('USOil')) return { td: null, yahoo: 'CL=F', dec: 2, sq: null };
+  if (selectedSymbol.startsWith('UKOil')) return { td: null, yahoo: 'BZ=F', dec: 2, sq: null };
+  if (selectedSymbol.startsWith('DXY')) return { td: null, yahoo: 'DX-Y.NYB', dec: 2, sq: null };
+  if (selectedSymbol.startsWith('EURUSD')) return { td: 'EUR/USD', yahoo: 'EURUSD=X', dec: 5, sq: 'EUR/USD' };
+  if (selectedSymbol.startsWith('GBPUSD')) return { td: 'GBP/USD', yahoo: 'GBPUSD=X', dec: 5, sq: 'GBP/USD' };
+  if (selectedSymbol.startsWith('USDJPY')) return { td: 'USD/JPY', yahoo: 'USDJPY=X', dec: 3, sq: 'USD/JPY' };
+  return { td: 'XAU/USD', yahoo: 'XAUUSD=X', dec: 2, sq: 'XAU/USD' };
 }
 
 const priceCache = {};
 
 export async function fetchLiveMarketPrice(selectedSymbol) {
-  const proto = 'https://';
   const now = Date.now();
-  if (priceCache[selectedSymbol] && now - priceCache[selectedSymbol].time < 3000) {
-    return priceCache[selectedSymbol].value;
+  const cfg = getSymbolConfig(selectedSymbol);
+  const offset = getSavedOffset(selectedSymbol);
+
+  if (priceCache[selectedSymbol] && now - priceCache[selectedSymbol].time < 4000) {
+    return (priceCache[selectedSymbol].raw + offset).toFixed(cfg.dec);
   }
 
-  let result = '';
+  const rawTdKey = import.meta.env.VITE_TWELVE_API_KEY;
+  const proto = 'https://';
+  let rawPrice = null;
 
-  if (selectedSymbol.startsWith('XAUUSD')) {
-    const goldHost = ['api', 'gold-api', 'com'].join('.');
-    result = await Promise.any([
-      fetchSwissquoteBid('XAU/USD', 2),
-      fetchServerTicker('XAUUSD=X', 2),
-      fetchFast(`${proto}${goldHost}/price/XAU`, 2500)
-        .then((r) => r.json())
-        .then((d) => {
-          if (!d?.price) throw new Error('No gold');
-          return Number(d.price).toFixed(2);
-        }),
-    ]);
-  } else if (selectedSymbol.startsWith('USOil')) {
-    result = await fetchServerTicker('CL=F', 2);
-  } else if (selectedSymbol.startsWith('UKOil')) {
-    result = await fetchServerTicker('BZ=F', 2);
-  } else if (selectedSymbol.startsWith('EURUSD')) {
-    result = await Promise.any([
-      fetchSwissquoteBid('EUR/USD', 5),
-      fetchServerTicker('EURUSD=X', 5),
-    ]);
-  } else if (selectedSymbol.startsWith('GBPUSD')) {
-    result = await Promise.any([
-      fetchSwissquoteBid('GBP/USD', 5),
-      fetchServerTicker('GBPUSD=X', 5),
-    ]);
-  } else if (selectedSymbol.startsWith('USDJPY')) {
-    result = await Promise.any([
-      fetchSwissquoteBid('USD/JPY', 3),
-      fetchServerTicker('USDJPY=X', 3),
-    ]);
-  } else if (selectedSymbol.startsWith('DXY')) {
-    result = await fetchServerTicker('DX-Y.NYB', 2);
-  } else {
-    throw new Error('Mã không hỗ trợ');
+  // 1. Gọi Twelve Data (chỉ gọi cho các mã gói miễn phí hỗ trợ: Vàng & Forex)
+  if (rawTdKey && cfg.td) {
+    try {
+      const tdHost = ['api', 'twelvedata', 'com'].join('.');
+      const url = `${proto}${tdHost}/price?symbol=${encodeURIComponent(cfg.td)}&apikey=${encodeURIComponent(rawTdKey.trim())}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.price && !data?.code) {
+          rawPrice = Number(data.price);
+        }
+      }
+    } catch {}
   }
 
-  priceCache[selectedSymbol] = { value: result, time: Date.now() };
-  return result;
+  // 2. Dự phòng qua Swissquote (nếu Twelve Data hết 8 lượt/phút)
+  if (rawPrice === null && cfg.sq) {
+    try {
+      const sqHost = ['forex-data-feed', 'swissquote', 'com'].join('.');
+      const sqRes = await fetch(`${proto}${sqHost}/public-quotes/bboquotes/instrument/${cfg.sq}`, { cache: 'no-store' });
+      if (sqRes.ok) {
+        const sqData = await sqRes.json();
+        const profiles = sqData?.[0]?.spreadProfilePrices || [];
+        const p = profiles.find((i) => i.spreadProfile === 'standard') || profiles[0];
+        if (p?.bid) rawPrice = Number(p.bid);
+      }
+    } catch {}
+  }
+
+  // 3. Lấy giá Dầu & DXY qua Server Vercel (/api/price)
+  if (rawPrice === null && cfg.yahoo) {
+    const res = await fetch(`/api/price?ticker=${encodeURIComponent(cfg.yahoo)}`, { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.price) rawPrice = Number(data.price);
+    }
+  }
+
+  if (rawPrice === null || isNaN(rawPrice)) {
+    throw new Error('Không lấy được giá');
+  }
+
+  priceCache[selectedSymbol] = { raw: rawPrice, time: Date.now() };
+  return (rawPrice + offset).toFixed(cfg.dec);
 }
