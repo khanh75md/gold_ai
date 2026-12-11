@@ -21,26 +21,11 @@ export default async function handler(req, res) {
     return Number(p);
   };
 
-  const tasks = [fetchYahoo(yHost1), fetchYahoo(yHost2)];
-
-  if (ticker === 'CL=F' || ticker === 'BZ=F') {
-    const oilHost = ['api', 'oilpriceapi', 'com'].join('.');
-    tasks.push(
-      fetch(`${proto}${oilHost}/v1/demo/prices/latest`, { headers })
-        .then((r) => r.json())
-        .then((d) => {
-          const wti = Number(d?.data?.price);
-          if (!wti || wti <= 0) throw new Error('No oil');
-          return ticker === 'CL=F' ? wti : Number((wti + 3.8).toFixed(2));
-        })
-    );
-  }
-
   try {
-    const fastestPrice = await Promise.any(tasks);
+    const price = await Promise.any([fetchYahoo(yHost1), fetchYahoo(yHost2)]);
     res.setHeader('Cache-Control', 's-maxage=3, stale-while-revalidate=6');
-    return res.status(200).json({ price: fastestPrice });
+    return res.status(200).json({ price });
   } catch {
-    return res.status(404).json({ error: 'All feeds failed' });
+    return res.status(404).json({ error: 'Price not found' });
   }
 }
