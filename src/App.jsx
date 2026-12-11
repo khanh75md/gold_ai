@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { fetchLiveMarketPrice, fetchTechIndicators, getAutoDailyNewsVN, getSavedOffset, saveOffset, getSymbolDecimals } from './priceApi';
+import { useState, useEffect, useCallback } from 'react';
+import { fetchLiveMarketPrice, fetchTechIndicators, getAutoDailyNewsVN } from './priceApi';
 import SniperCard from './SniperCard';
 
 function getSessionVN() {
@@ -26,18 +26,17 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
-  const lastRef = useRef(null);
 
   const loadPrice = useCallback(async (sym) => {
     setStatus('↻ ...');
     try {
       const p = await fetchLiveMarketPrice(sym);
       setPrice(p);
-      lastRef.current = Number(p);
-      const off = getSavedOffset(sym);
-      setStatus(off !== 0 ? `↻ XM (${off > 0 ? '+' : ''}${off})` : `↻ Live ${getTimeVN()}`);
+      setStatus(`↻ Live ${getTimeVN()}`);
+      return p;
     } catch {
-      setStatus('↻ Nhập tay');
+      setStatus('↻ Lỗi mạng');
+      return '';
     }
   }, []);
 
@@ -46,23 +45,8 @@ export default function App() {
     const n = getAutoDailyNewsVN();
     setNews(n);
     setNote(n.text);
-    lastRef.current = null;
     loadPrice(symbol);
   }, [symbol, loadPrice]);
-
-  const onManualPrice = (val) => {
-    setPrice(val);
-    const num = Number(val);
-    if (lastRef.current !== null && !isNaN(num) && num > 0) {
-      const dec = getSymbolDecimals(symbol);
-      const base = lastRef.current - getSavedOffset(symbol);
-      const off = Number((num - base).toFixed(dec));
-      if (Math.abs(off) < base * 0.05) {
-        saveOffset(symbol, off);
-        setStatus(off !== 0 ? `↻ XM (${off > 0 ? '+' : ''}${off})` : `↻ Live ${getTimeVN()}`);
-      }
-    }
-  };
 
   const onScan = async () => {
     const rawKey = import.meta.env.VITE_GEMINI_API_KEY;
@@ -72,22 +56,13 @@ export default function App() {
     setWinRate('Đang tính...');
 
     try {
-         let cur = price;
-   setStatus('↻ ...');
-   try {
-     cur = await fetchLiveMarketPrice(symbol);
-           setPrice('');
-      setTimeout(() => setPrice(cur), 50);
-     lastRef.current = Number(cur);
-     const off = getSavedOffset(symbol);
-     setStatus(off !== 0 ? `↻ XM (${off > 0 ? '+' : ''}${off})` : `↻ Live ${getTimeVN()}`);
-   } catch {
-     setStatus('↻ Giá cũ');
-   }
+      const freshPrice = await loadPrice(symbol);
+      const cur = freshPrice || price;
+      if (!cur) throw new Error('Không lấy được giá trực tiếp từ sàn, thử lại sau vài giây.');
 
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
-      const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}. Quy tắc: Thuận Heikin Ashi + SMC + POC. Nếu HA đổi màu liên tục hoặc RSI nhiễu (46-54) hoặc sắp ra tin trong 30p tới so với ${clock}, báo ĐỨNG NGOÀI (<50%).\nTRẢ LỜI ĐÚNG 6 DÒNG:\nWINRATE: [0-100]% ([Cao/Trung bình/Nhiễu])\n• LỆNH: [BUY/SELL/ĐỨNG NGOÀI]\n• ENTRY: [Vùng giá quanh ${cur}]\n• SL: [Cắt lỗ sau SMC]\n• TP1 / TP2: [Chốt lời 1 / 2]\n• LÝ DO: [Tối đa 16 từ về RSI + HA + SMC/POC + Tin]`;
+      const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá thị trường hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}. Quy tắc: Tính Entry, SL, TP1, TP2 bám sát tuyệt đối mức giá ${cur}. Thuận Heikin Ashi + SMC + POC. Nếu HA đổi màu liên tục hoặc RSI nhiễu (46-54) hoặc sắp ra tin trong 30p tới so với ${clock}, báo ĐỨNG NGOÀI (<50%).\nTRẢ LỜI ĐÚNG 6 DÒNG:\nWINRATE: [0-100]% ([Cao/Trung bình/Nhiễu])\n• LỆNH: [BUY/SELL/ĐỨNG NGOÀI]\n• ENTRY: [Vùng giá sát ${cur}]\n• SL: [Cắt lỗ sau SMC]\n• TP1 / TP2: [Chốt lời 1 / 2]\n• LÝ DO: [Tối đa 16 từ về RSI + HA + SMC/POC + Tin]`;
 
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
       const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash'];
@@ -125,7 +100,7 @@ export default function App() {
       symbol={symbol}
       onSymbolChange={(s) => { setSymbol(s); setPrice(''); setWinRate('-- %'); }}
       tf={tf} setTf={setTf} session={session} setSession={setSession}
-      price={price} onManualPrice={onManualPrice} status={status} onRefreshPrice={() => loadPrice(symbol)}
+      price={price} status={status} onRefreshPrice={() => loadPrice(symbol)}
       winRate={winRate} news={news} note={note} setNote={setNote} onResetNews={() => setNote(getAutoDailyNewsVN().text)}
       loading={loading} onScan={onScan} error={error} result={result}
     />
