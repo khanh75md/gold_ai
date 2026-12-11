@@ -77,7 +77,7 @@ export default function SniperCard(p) {
           <button className="btn-gold" onClick={p.onScan} disabled={p.loading}>{p.loading ? `⏳ ĐANG QUÉT ${p.symbol}...` : `⚡ QUÉT LỆNH ${p.symbol}`}</button>
           {p.error && <div className="error-banner">{p.error}</div>}
         </section>
-        {result && (
+        {p.result && (
           <section className="card">
             <div className="result-header"><span className="result-title">🎯 {p.symbol} • {p.tf} • {p.session}</span></div>
             <div className="result-content">{p.result}</div>
