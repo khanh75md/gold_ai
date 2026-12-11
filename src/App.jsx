@@ -72,10 +72,18 @@ export default function App() {
     setWinRate('Đang tính...');
 
     try {
-      let cur = price;
-      if (!cur) {
-        try { cur = await fetchLiveMarketPrice(symbol); setPrice(cur); } catch {}
-      }
+         let cur = price;
+   setStatus('↻ ...');
+   try {
+     cur = await fetchLiveMarketPrice(symbol);
+     setPrice(cur);
+     lastRef.current = Number(cur);
+     const off = getSavedOffset(symbol);
+     setStatus(off !== 0 ? `↻ XM (${off > 0 ? '+' : ''}${off})` : `↻ Live ${getTimeVN()}`);
+   } catch {
+     setStatus('↻ Giá cũ');
+   }
+
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
       const prompt = `Chuyên gia Sniper MT5 XM. Mã: ${symbol} | Giá: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note} | Kỹ thuật: ${tech}. Quy tắc: Thuận Heikin Ashi + SMC + POC. Nếu HA đổi màu liên tục hoặc RSI nhiễu (46-54) hoặc sắp ra tin trong 30p tới so với ${clock}, báo ĐỨNG NGOÀI (<50%).\nTRẢ LỜI ĐÚNG 6 DÒNG:\nWINRATE: [0-100]% ([Cao/Trung bình/Nhiễu])\n• LỆNH: [BUY/SELL/ĐỨNG NGOÀI]\n• ENTRY: [Vùng giá quanh ${cur}]\n• SL: [Cắt lỗ sau SMC]\n• TP1 / TP2: [Chốt lời 1 / 2]\n• LÝ DO: [Tối đa 16 từ về RSI + HA + SMC/POC + Tin]`;
