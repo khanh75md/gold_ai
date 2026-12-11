@@ -71,7 +71,10 @@ export default function App() {
     try {
       let cur = price;
       if (!cur) {
-        try { cur = await fetchLiveMarketPrice(symbol); setPrice(cur); } catch {}
+        try {
+          cur = await fetchLiveMarketPrice(symbol);
+          setPrice(cur);
+        } catch {}
       }
       const res = await runSniperAnalysis({ symbol, activePrice: cur, tf, session, note, clock: getTimeVN() });
       setWinRate(res.winRate);
@@ -88,10 +91,23 @@ export default function App() {
     <SniperCard
       symbol={symbol}
       onSymbolChange={(s) => { setSymbol(s); setPrice(''); setWinRate('-- %'); }}
-      tf={tf} setTf={setTf} session={session} setSession={setSession}
-      price={price} onManualPrice={onManualPrice} status={status} onRefreshPrice={() => loadPrice(symbol)}
-      winRate={winRate} news={news} note={note} setNote={setNote} onResetNews={() => setNote(getAutoDailyNewsVN().text)}
-      loading={loading} onScan={onScan} error={error} result={result}
+      tf={tf}
+      setTf={setTf}
+      session={session}
+      setSession={setSession}
+      price={price}
+      onManualPrice={onManualPrice}
+      status={status}
+      onRefreshPrice={() => loadPrice(symbol)}
+      winRate={winRate}
+      news={news}
+      note={note}
+      setNote={setNote}
+      onResetNews={() => setNote(getAutoDailyNewsVN().text)}
+      loading={loading}
+      onScan={onScan}
+      error={error}
+      result={result}
     />
   );
 }
