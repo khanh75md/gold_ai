@@ -103,9 +103,38 @@ export default function App() {
       }
       if (!out) throw new Error('Máy chủ AI đang bận, thử lại sau vài giây.');
 
-      const cleanJson = out.replace(/```json|```/gi, '').trim();
-      const parsed = JSON.parse(cleanJson);
-      setData({ ...parsed, time: clock });
+            let parsed = null;
+      const start = out.indexOf('{');
+      if (start !== -1) {
+        let depth = 0;
+        for (let i = start; i < out.length; i++) {
+          if (out[i] === '{') depth++;
+          else if (out[i] === '}') {
+            depth--;
+            if (depth === 0) {
+              parsed = JSON.parse(out.slice(start, i + 1));
+              break;
+            }
+          }
+        }
+      }
+      if (!parsed) throw new Error('Dữ liệu AI chưa đúng định dạng, vui lòng bấm quét lại.');
+
+      setData({
+        action: parsed.action || 'CHỜ TÍN HIỆU',
+        winRate: Number(parsed.winRate) || 75,
+        entry: parsed.entry || cur,
+        sl: parsed.sl || '---',
+        tp1: parsed.tp1 || '---',
+        tp2: parsed.tp2 || '---',
+        tp3: parsed.tp3 || '---',
+        rr: parsed.rr || '1 : 2.0',
+        summary: parsed.summary || '',
+        reasons: Array.isArray(parsed.reasons) ? parsed.reasons : [String(parsed.reasons || '')],
+        cancel: parsed.cancel || 'Chạm TP1 hoặc sau 30p/60p/3h chưa khớp thì hủy lệnh.',
+        time: clock,
+      });
+
     } catch (e) {
       setError(`Lỗi: ${e?.message || String(e)}`);
     } finally {
