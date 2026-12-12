@@ -162,7 +162,28 @@ export async function fetchTechIndicators(sym, tf, session) {
       avgTr += tr;
     }
     const rsi = (100 - 100 / (1 + (avgLoss === 0 ? 100 : avgGain / avgLoss))).toFixed(1);
-    const atr = (avgTr / 14).toFixed(cfg.dec);
+        let rawAtr = avgTr / 14;
+    if (sym.startsWith('XAUUSD')) {
+      const minGold = { M5: 2.5, M15: 4.5, H1: 7.5, H4: 14.0 }[tf] || 4.5;
+      rawAtr = Math.max(rawAtr, minGold);
+    } else if (sym.startsWith('BTCUSD')) {
+      const minBtc = { M5: 150, M15: 250, H1: 450, H4: 900 }[tf] || 250;
+      rawAtr = Math.max(rawAtr, minBtc);
+    } else if (sym.startsWith('USOil') || sym.startsWith('UKOil')) {
+      const minOil = { M5: 0.25, M15: 0.40, H1: 0.70, H4: 1.20 }[tf] || 0.40;
+      rawAtr = Math.max(rawAtr, minOil);
+    } else if (sym.startsWith('USDJPY')) {
+      const minJpy = { M5: 0.15, M15: 0.25, H1: 0.45, H4: 0.80 }[tf] || 0.25;
+      rawAtr = Math.max(rawAtr, minJpy);
+    } else if (sym.startsWith('DXY')) {
+      const minDxy = { M5: 0.10, M15: 0.18, H1: 0.30, H4: 0.50 }[tf] || 0.18;
+      rawAtr = Math.max(rawAtr, minDxy);
+    } else {
+      const minFx = { M5: 0.0015, M15: 0.0025, H1: 0.0045, H4: 0.0080 }[tf] || 0.0025;
+      rawAtr = Math.max(rawAtr, minFx);
+    }
+    const atr = rawAtr.toFixed(cfg.dec);
+
 
     const ha = [];
     for (let i = 0; i < candles.length; i++) {
