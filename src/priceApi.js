@@ -166,7 +166,7 @@ export async function fetchTechIndicators(sym, tf, session) {
     const high20 = Math.max(...r20.map((x) => x.h)).toFixed(cfg.dec);
     const low20 = Math.min(...r20.map((x) => x.l)).toFixed(cfg.dec);
 
-    const m5Info = m5Data ? `M5 [${m5Data.trend}, EMA10:${m5Data.ema10}/50:${m5Data.ema50}]` : 'M5 [N/A]';
+           const m5Info = m5Data ? `M5 [${m5Data.trend}, EMA10:${m5Data.ema10}/50:${m5Data.ema50}]` : 'M5 [N/A]';
     const m15Info = m15Data ? `M15 [${m15Data.trend}, EMA10:${m15Data.ema10}/50:${m15Data.ema50}]` : 'M15 [N/A]';
     const h1Info = h1Data ? `H1 [${h1Data.trend}, EMA10:${h1Data.ema10}/50:${h1Data.ema50}]` : 'H1 [N/A]';
     const h4Info = h4Data ? `H4 [${h4Data.trend} | Cản EMA10=${h4Data.ema10}, EMA50=${h4Data.ema50}]` : 'H4 [N/A]';
@@ -180,3 +180,4 @@ export async function fetchTechIndicators(sym, tf, session) {
     return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
   }
 }
+
