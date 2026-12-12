@@ -46,6 +46,7 @@ export async function fetchLiveMarketPrice(sym) {
   const proto = 'https://';
   let raw = null;
 
+  // 1. Swissquote Bid trực tiếp
   if (cfg.sq) {
     try {
       const sqHost = ['forex-data-feed', 'swissquote', 'com'].join('.');
@@ -57,6 +58,7 @@ export async function fetchLiveMarketPrice(sym) {
     } catch {}
   }
 
+  // 2. Twelve Data API
   if (raw === null && tdKey && cfg.td) {
     try {
       const tdHost = ['api', 'twelvedata', 'com'].join('.');
@@ -66,11 +68,24 @@ export async function fetchLiveMarketPrice(sym) {
     } catch {}
   }
 
+  // 3. Server Vercel (/api/price)
   if (raw === null && cfg.yahoo) {
     try {
       const r = await fetch(`/api/price?ticker=${encodeURIComponent(cfg.yahoo)}`, { cache: 'no-store' });
       const d = await r.json();
       if (d?.price) raw = Number(d.price);
+    } catch {}
+  }
+
+  // 4. Dự phòng cuối tuần: Lấy giá đóng cửa cây nến cuối cùng từ /api/candles
+  if (raw === null && cfg.yahoo) {
+    try {
+      const r = await fetch(`/api/candles?ticker=${encodeURIComponent(cfg.yahoo)}&interval=15m`, { cache: 'no-store' });
+      const d = await r.json();
+      const list = d?.candles;
+      if (list && list.length > 0) {
+        raw = Number(list[list.length - 1].c);
+      }
     } catch {}
   }
 
@@ -133,7 +148,6 @@ export async function fetchTechIndicators(sym, tf, session) {
     if (!mainData) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
 
     const candles = mainData.candles;
-    // Tính Wilder's RSI(14) & ATR(14) chuẩn công thức MT5
     let avgGain = 0; let avgLoss = 0; let avgTr = 0;
     const startIdx = candles.length - 14;
     for (let i = startIdx; i < candles.length; i++) {
@@ -177,4 +191,3 @@ export async function fetchTechIndicators(sym, tf, session) {
     return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
   }
 }
-
