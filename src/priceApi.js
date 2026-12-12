@@ -31,6 +31,7 @@ export function saveOffset(sym, val) {
 
 function getCfg(sym) {
   if (sym.startsWith('XAUUSD')) return { td: 'XAU/USD', yahoo: 'XAUUSD=X', dec: 2, sq: 'XAU/USD' };
+  if (sym.startsWith('BTCUSD')) return { td: 'BTC/USD', yahoo: 'BTC-USD', dec: 2, sq: null };
   if (sym.startsWith('USOil')) return { td: null, yahoo: 'CL=F', dec: 2, sq: null };
   if (sym.startsWith('UKOil')) return { td: null, yahoo: 'BZ=F', dec: 2, sq: null };
   if (sym.startsWith('DXY')) return { td: null, yahoo: 'DX-Y.NYB', dec: 2, sq: null };
