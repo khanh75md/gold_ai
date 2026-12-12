@@ -198,6 +198,7 @@ export async function fetchTechIndicators(sym, tf, session) {
     const r20 = candles.slice(-20);
     const high20 = Math.max(...r20.map((x) => x.h)).toFixed(cfg.dec);
     const low20 = Math.min(...r20.map((x) => x.l)).toFixed(cfg.dec);
+    
     let fvgInfo = 'Không có FVG rõ gần giá';
     for (let i = candles.length - 2; i >= candles.length - 15; i--) {
       const c1 = candles[i - 2];
@@ -219,7 +220,7 @@ export async function fetchTechIndicators(sym, tf, session) {
     const h4Info = h4Data ? `H4 [${h4Data.trend} | Cản EMA10=${h4Data.ema10}, EMA50=${h4Data.ema50}]` : 'H4 [N/A]';
 
     return [
-      `Khung ${tf}: EMA10=${mainData.ema10}, EMA50=${mainData.ema50} | ATR(14)=${atr} | RSI(14)=${rsi} (${os}-${ob}) | HA=${haColors} | SMC: ${low20}-${high20}`,
+            `Khung ${tf}: EMA10=${mainData.ema10}, EMA50=${mainData.ema50} | ATR(14)=${atr} | RSI(14)=${rsi} (${os}-${ob}) | HA=${haColors} | SMC: ${low20}-${high20} | ${fvgInfo}`,
       `3 khung vào lệnh: ${m5Info} | ${m15Info} | ${h1Info}`,
       `Khung H4 cảnh báo TP: ${h4Info}`,
     ].join('\n');
