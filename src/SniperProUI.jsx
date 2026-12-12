@@ -23,6 +23,7 @@ export default function SniperProUI(p) {
         <span style={{ color: '#d4af37', fontWeight: 800, fontSize: '1.05rem' }}>▲ AI SNIPER PRO</span>
         <select value={p.symbol} onChange={(e) => p.onSymbolChange(e.target.value)} style={{ background: '#18181b', color: '#fff', border: '1px solid #d4af37', borderRadius: '6px', padding: '4px 8px', fontWeight: 700, fontSize: '0.82rem' }}>
           <option value="XAUUSD (Vàng)">XAU / USD</option>
+          <option value="BTCUSD (Bitcoin)">BTC / USD</option>
           <option value="USOil (Dầu WTI)">USOIL (WTI)</option>
           <option value="UKOil (Dầu Brent)">UKOIL (BRENT)</option>
           <option value="DXY (Chỉ số USD)">DXY (USD)</option>
