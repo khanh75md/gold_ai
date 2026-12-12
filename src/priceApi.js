@@ -198,6 +198,20 @@ export async function fetchTechIndicators(sym, tf, session) {
     const r20 = candles.slice(-20);
     const high20 = Math.max(...r20.map((x) => x.h)).toFixed(cfg.dec);
     const low20 = Math.min(...r20.map((x) => x.l)).toFixed(cfg.dec);
+    let fvgInfo = 'Không có FVG rõ gần giá';
+    for (let i = candles.length - 2; i >= candles.length - 15; i--) {
+      const c1 = candles[i - 2];
+      const c3 = candles[i];
+      if (!c1 || !c3) continue;
+      if (c3.l > c1.h) {
+        fvgInfo = `Bullish FVG (Hỗ trợ mua): ${c1.h.toFixed(cfg.dec)} - ${c3.l.toFixed(cfg.dec)}`;
+        break;
+      }
+      if (c3.h < c1.l) {
+        fvgInfo = `Bearish FVG (Kháng cự bán): ${c3.h.toFixed(cfg.dec)} - ${c1.l.toFixed(cfg.dec)}`;
+        break;
+      }
+    }
 
     const m5Info = m5Data ? `M5 [${m5Data.trend}, EMA10:${m5Data.ema10}/50:${m5Data.ema50}]` : 'M5 [N/A]';
     const m15Info = m15Data ? `M15 [${m15Data.trend}, EMA10:${m15Data.ema10}/50:${m15Data.ema50}]` : 'M15 [N/A]';
