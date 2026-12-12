@@ -1,3 +1,83 @@
+export function getAutoDailyNewsVN() {
+  const vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  const day = vnNow.getDay();
+  const date = vnNow.getDate();
+
+  if (day === 0 || day === 6) return { hasNews: false, text: 'Cuối tuần (Thị trường đóng cửa - Dùng giá đóng cửa T6)', list: [] };
+  if (day === 1) return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
+  if (day === 2 && date >= 10 && date <= 16) return { hasNews: true, text: 'Tin mạnh: CPI Mỹ (19:30)', list: ['CPI Mỹ (19:30)'] };
+  if (day === 3) return { hasNews: true, text: 'Tin hôm nay: Tồn kho Dầu Mỹ (21:30)', list: ['Tồn kho Dầu (21:30)', 'FED (01:00)'] };
+  if (day === 4) return { hasNews: true, text: 'Tin hôm nay: Trợ cấp thất nghiệp Mỹ (19:30)', list: ['Trợ cấp thất nghiệp (19:30)'] };
+  if (day === 5) {
+    if (date <= 7) return { hasNews: true, text: 'Tin cực mạnh: Non-Farm NFP (19:30)', list: ['Non-Farm NFP (19:30)'] };
+    return { hasNews: true, text: 'Tin hôm nay: PMI Mỹ (20:45)', list: ['PMI Mỹ (20:45)'] };
+  }
+  return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
+}
+
+export function getSymbolDecimals(sym) {
+  if (sym.startsWith('EURUSD') || sym.startsWith('GBPUSD')) return 5;
+  if (sym.startsWith('USDJPY')) return 3;
+  return 2;
+}
+
+export function getSavedOffset(sym) {
+  try { return Number(localStorage.getItem(`xm_off_${sym}`)) || 0; } catch { return 0; }
+}
+
+export function saveOffset(sym, val) {
+  try { localStorage.setItem(`xm_off_${sym}`, String(val)); } catch {}
+}
+
+function getCfg(sym) {
+  if (sym.startsWith('XAUUSD')) return { td: 'XAU/USD', yahoo: 'XAUUSD=X', dec: 2, sq: 'XAU/USD' };
+  if (sym.startsWith('USOil')) return { td: null, yahoo: 'CL=F', dec: 2, sq: null };
+  if (sym.startsWith('UKOil')) return { td: null, yahoo: 'BZ=F', dec: 2, sq: null };
+  if (sym.startsWith('DXY')) return { td: null, yahoo: 'DX-Y.NYB', dec: 2, sq: null };
+  if (sym.startsWith('EURUSD')) return { td: 'EUR/USD', yahoo: 'EURUSD=X', dec: 5, sq: 'EUR/USD' };
+  if (sym.startsWith('GBPUSD')) return { td: 'GBP/USD', yahoo: 'GBPUSD=X', dec: 5, sq: 'GBP/USD' };
+  return { td: 'USD/JPY', yahoo: 'USDJPY=X', dec: 3, sq: 'USD/JPY' };
+}
+
+export async function fetchLiveMarketPrice(sym) {
+  const cfg = getCfg(sym);
+  const off = getSavedOffset(sym);
+  const tdKey = import.meta.env.VITE_TWELVE_API_KEY;
+  const proto = 'https://';
+  let raw = null;
+
+  if (cfg.sq) {
+    try {
+      const sqHost = ['forex-data-feed', 'swissquote', 'com'].join('.');
+      const r = await fetch(`${proto}${sqHost}/public-quotes/bboquotes/instrument/${cfg.sq}`, { cache: 'no-store' });
+      const d = await r.json();
+      const profiles = d?.[0]?.spreadProfilePrices || [];
+      const p = profiles.find((i) => i.spreadProfile === 'standard') || profiles[0];
+      if (p?.bid) raw = Number(p.bid);
+    } catch {}
+  }
+
+  if (raw === null && tdKey && cfg.td) {
+    try {
+      const tdHost = ['api', 'twelvedata', 'com'].join('.');
+      const r = await fetch(`${proto}${tdHost}/price?symbol=${encodeURIComponent(cfg.td)}&apikey=${encodeURIComponent(tdKey.trim())}`, { cache: 'no-store' });
+      const d = await r.json();
+      if (d?.price && !d?.code) raw = Number(d.price);
+    } catch {}
+  }
+
+  if (raw === null && cfg.yahoo) {
+    try {
+      const r = await fetch(`/api/price?ticker=${encodeURIComponent(cfg.yahoo)}`, { cache: 'no-store' });
+      const d = await r.json();
+      if (d?.price) raw = Number(d.price);
+    } catch {}
+  }
+
+  if (raw === null || isNaN(raw)) throw new Error('Lỗi giá');
+  return (raw + off).toFixed(cfg.dec);
+}
+
 function calcEMA(closes, period) {
   if (closes.length < period) return closes[closes.length - 1];
   const k = 2 / (period + 1);
@@ -16,11 +96,8 @@ async function analyzeSingleTf(tdSymbol, interval, off, dec) {
   if (!d?.values || d.values.length < 50) return null;
 
   const candles = d.values.reverse().map((c) => ({
-    o: Number(c.open) + off,
-    h: Number(c.high) + off,
-    l: Number(c.low) + off,
-    c: Number(c.close) + off,
-    v: Number(c.volume) || 1,
+    o: Number(c.open) + off, h: Number(c.high) + off,
+    l: Number(c.low) + off, c: Number(c.close) + off, v: Number(c.volume) || 1,
   }));
 
   const closes = candles.map((x) => x.c);
@@ -41,17 +118,14 @@ export async function fetchTechIndicators(sym, tf, session) {
   const cfg = getCfg(sym);
   const off = getSavedOffset(sym);
   const tdKey = import.meta.env.VITE_TWELVE_API_KEY;
-  const mapTf = { M5: '5min', M15: '15min', H1: '1h', H4: '4h' };
 
-  let ob = 70;
-  let os = 30;
+  let ob = 70; let os = 30;
   if (session === 'Phiên Á') { ob = 65; os = 35; }
   else if (session === 'Giao phiên Âu-Mỹ' || session === 'Phiên Mỹ') { ob = 78; os = 22; }
 
   if (!tdKey || !cfg.td) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
 
   try {
-    // Quét song song đủ 4 khung: M5, M15, H1 (tìm xu hướng) và H4 (cảnh báo chốt TP)
     const [m5Data, m15Data, h1Data, h4Data] = await Promise.all([
       analyzeSingleTf(cfg.td, '5min', off, cfg.dec),
       analyzeSingleTf(cfg.td, '15min', off, cfg.dec),
@@ -64,8 +138,6 @@ export async function fetchTechIndicators(sym, tf, session) {
     if (!mainData) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
 
     const candles = mainData.candles;
-
-    // Tính RSI(14) & ATR(14) trên khung chính
     let gains = 0; let losses = 0; let trSum = 0;
     for (let i = candles.length - 14; i < candles.length; i++) {
       const diff = candles[i].c - candles[i - 1].c;
@@ -80,7 +152,6 @@ export async function fetchTechIndicators(sym, tf, session) {
     const rsi = (100 - 100 / (1 + (losses === 0 ? 100 : gains / losses))).toFixed(1);
     const atr = (trSum / 14).toFixed(cfg.dec);
 
-    // Heikin Ashi 3 nến
     const ha = [];
     for (let i = 0; i < candles.length; i++) {
       const cur = candles[i];
@@ -91,7 +162,6 @@ export async function fetchTechIndicators(sym, tf, session) {
     const last3 = ha.slice(-3);
     const haColors = last3.map((x) => (x.bull ? 'XANH' : 'ĐỎ')).join(' -> ');
 
-    // SMC 20 nến
     const r20 = candles.slice(-20);
     const high20 = Math.max(...r20.map((x) => x.h)).toFixed(cfg.dec);
     const low20 = Math.min(...r20.map((x) => x.l)).toFixed(cfg.dec);
@@ -102,8 +172,8 @@ export async function fetchTechIndicators(sym, tf, session) {
     const h4Info = h4Data ? `H4 [${h4Data.trend} | Cản EMA10=${h4Data.ema10}, EMA50=${h4Data.ema50}]` : 'H4 [N/A]';
 
     return [
-      `Khung chọn ${tf}: EMA10=${mainData.ema10}, EMA50=${mainData.ema50} | ATR(14)=${atr} | RSI(14)=${rsi} (Chuẩn ${session}: ${os}-${ob}) | HA=${haColors} | SMC: ${low20}-${high20}`,
-      `Xu hướng 3 khung vào lệnh: ${m5Info} | ${m15Info} | ${h1Info}`,
+      `Khung ${tf}: EMA10=${mainData.ema10}, EMA50=${mainData.ema50} | ATR(14)=${atr} | RSI(14)=${rsi} (${os}-${ob}) | HA=${haColors} | SMC: ${low20}-${high20}`,
+      `3 khung vào lệnh: ${m5Info} | ${m15Info} | ${h1Info}`,
       `Khung H4 cảnh báo TP: ${h4Info}`,
     ].join('\n');
   } catch {
