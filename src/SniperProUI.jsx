@@ -1,4 +1,4 @@
-const BOX = { background: '#141417', border: '1px solid rgba(212,175,55,0.28)', borderRadius: '8px', padding: '10px' };
+const BOX = { background: '#16161a', border: '1.5px solid rgba(212, 175, 55, 0.65)', borderRadius: '8px', padding: '10px', boxShadow: '0 2px 8px rgba(0, 0, 0, 0.45)' };
 const LBL = { fontSize: '0.68rem', color: '#a1a1aa', textTransform: 'uppercase', marginBottom: '4px', display: 'block' };
 
 export default function SniperProUI(p) {
