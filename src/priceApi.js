@@ -88,16 +88,14 @@ function calcEMA(closes, period) {
   return ema;
 }
 
-async function analyzeSingleTf(tdSymbol, interval, off, dec) {
-  const tdKey = import.meta.env.VITE_TWELVE_API_KEY;
-  const tdHost = ['api', 'twelvedata', 'com'].join('.');
-  const u = `https://${tdHost}/time_series?symbol=${encodeURIComponent(tdSymbol)}&interval=${interval}&outputsize=60&apikey=${encodeURIComponent(tdKey.trim())}`;
+async function analyzeSingleTf(yahooTicker, interval, off, dec) {
+  const u = `/api/candles?ticker=${encodeURIComponent(yahooTicker)}&interval=${interval}`;
   const d = await (await fetch(u, { cache: 'no-store' })).json();
-  if (!d?.values || d.values.length < 50) return null;
+  if (!d?.candles || d.candles.length < 50) return null;
 
-  const candles = d.values.reverse().map((c) => ({
-    o: Number(c.open) + off, h: Number(c.high) + off,
-    l: Number(c.low) + off, c: Number(c.close) + off, v: Number(c.volume) || 1,
+  const candles = d.candles.map((c) => ({
+    o: Number(c.o) + off, h: Number(c.h) + off,
+    l: Number(c.l) + off, c: Number(c.c) + off, v: Number(c.v) || 1,
   }));
 
   const closes = candles.map((x) => x.c);
@@ -117,20 +115,17 @@ async function analyzeSingleTf(tdSymbol, interval, off, dec) {
 export async function fetchTechIndicators(sym, tf, session) {
   const cfg = getCfg(sym);
   const off = getSavedOffset(sym);
-  const tdKey = import.meta.env.VITE_TWELVE_API_KEY;
 
   let ob = 70; let os = 30;
   if (session === 'Phiên Á') { ob = 65; os = 35; }
   else if (session === 'Giao phiên Âu-Mỹ' || session === 'Phiên Mỹ') { ob = 78; os = 22; }
 
-  if (!tdKey || !cfg.td) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
-
   try {
     const [m5Data, m15Data, h1Data, h4Data] = await Promise.all([
-      analyzeSingleTf(cfg.td, '5min', off, cfg.dec),
-      analyzeSingleTf(cfg.td, '15min', off, cfg.dec),
-      analyzeSingleTf(cfg.td, '1h', off, cfg.dec),
-      analyzeSingleTf(cfg.td, '4h', off, cfg.dec),
+      analyzeSingleTf(cfg.yahoo, '5m', off, cfg.dec),
+      analyzeSingleTf(cfg.yahoo, '15m', off, cfg.dec),
+      analyzeSingleTf(cfg.yahoo, '1h', off, cfg.dec),
+      analyzeSingleTf(cfg.yahoo, '4h', off, cfg.dec),
     ]);
 
     const mainMap = { M5: m5Data, M15: m15Data, H1: h1Data, H4: h4Data };
@@ -138,19 +133,21 @@ export async function fetchTechIndicators(sym, tf, session) {
     if (!mainData) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
 
     const candles = mainData.candles;
-    let gains = 0; let losses = 0; let trSum = 0;
-    for (let i = candles.length - 14; i < candles.length; i++) {
+    // Tính Wilder's RSI(14) & ATR(14) chuẩn công thức MT5
+    let avgGain = 0; let avgLoss = 0; let avgTr = 0;
+    const startIdx = candles.length - 14;
+    for (let i = startIdx; i < candles.length; i++) {
       const diff = candles[i].c - candles[i - 1].c;
-      if (diff >= 0) gains += diff; else losses -= diff;
+      if (diff >= 0) avgGain += diff; else avgLoss -= diff;
       const tr = Math.max(
         candles[i].h - candles[i].l,
         Math.abs(candles[i].h - candles[i - 1].c),
         Math.abs(candles[i].l - candles[i - 1].c)
       );
-      trSum += tr;
+      avgTr += tr;
     }
-    const rsi = (100 - 100 / (1 + (losses === 0 ? 100 : gains / losses))).toFixed(1);
-    const atr = (trSum / 14).toFixed(cfg.dec);
+    const rsi = (100 - 100 / (1 + (avgLoss === 0 ? 100 : avgGain / avgLoss))).toFixed(1);
+    const atr = (avgTr / 14).toFixed(cfg.dec);
 
     const ha = [];
     for (let i = 0; i < candles.length; i++) {
@@ -166,7 +163,7 @@ export async function fetchTechIndicators(sym, tf, session) {
     const high20 = Math.max(...r20.map((x) => x.h)).toFixed(cfg.dec);
     const low20 = Math.min(...r20.map((x) => x.l)).toFixed(cfg.dec);
 
-           const m5Info = m5Data ? `M5 [${m5Data.trend}, EMA10:${m5Data.ema10}/50:${m5Data.ema50}]` : 'M5 [N/A]';
+    const m5Info = m5Data ? `M5 [${m5Data.trend}, EMA10:${m5Data.ema10}/50:${m5Data.ema50}]` : 'M5 [N/A]';
     const m15Info = m15Data ? `M15 [${m15Data.trend}, EMA10:${m15Data.ema10}/50:${m15Data.ema50}]` : 'M15 [N/A]';
     const h1Info = h1Data ? `H1 [${h1Data.trend}, EMA10:${h1Data.ema10}/50:${h1Data.ema50}]` : 'H1 [N/A]';
     const h4Info = h4Data ? `H4 [${h4Data.trend} | Cản EMA10=${h4Data.ema10}, EMA50=${h4Data.ema50}]` : 'H4 [N/A]';
