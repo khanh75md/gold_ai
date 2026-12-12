@@ -64,12 +64,18 @@ export default function App() {
 
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
-      const prompt = [
-        `Phân tích Sniper MT5 XM. Mã: ${symbol} | Giá: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note}.`,
+           const prompt = [
+        `Phân tích Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note}.`,
         tech,
-        'Quy tắc: BUY/MUA thì SL < ENTRY < TP1 < TP2 < TP3; SELL/BÁN thì SL > ENTRY > TP1 > TP2 > TP3. SL = 1.2xATR, TP1 = 1.5xATR, TP2 = 2.5xATR, TP3 = 3.5xATR.',
-        'CHỈ TRẢ VỀ ĐÚNG 1 CHUỖI JSON THUẦN TÚY (KHÔNG MARKDOWN) THEO MẪU SAU:',
-        `{"action":"MUA hoặc BÁN hoặc MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá sát ${cur}","sl":"mức SL","tp1":"mức TP1","tp2":"mức TP2","tp3":"mức TP3","rr":"1 : 1.8","summary":"Kiểu SCALPING (${symbol}): ưu tiên ...","reasons":["${session}: ...","ATR & RSI: ...","Đa khung M5-M15-H1: ...","La bàn H4: GỒNG tới TP2-TP3 hoặc CHỐT TP1 SỚM ..."],"cancel":"Chạm TP1 hoặc sau 30p/60p/3h chưa khớp thì hủy lệnh."}`,
+        'QUY TẮC TÍNH ENTRY, SL, TP THỰC CHIẾN (BẮT BUỘC):',
+        '1. Toán học: BUY/MUA thì SL < ENTRY < TP1 < TP2 < TP3; SELL/BÁN thì SL > ENTRY > TP1 > TP2 > TP3.',
+        '2. Khoảng cách SL tối thiểu chống quét râu & spread sàn XM (Lấy giá trị LỚN HƠN giữa 1.2xATR và mức sàn sau):',
+        '   - Với XAUUSD (Vàng): M5 tối thiểu 3.0 giá; M15 tối thiểu 4.5 giá; H1 tối thiểu 8.0 giá; H4 tối thiểu 15.0 giá.',
+        '   - Với USOil / UKOil (Dầu): M5 tối thiểu 0.25; M15 tối thiểu 0.40; H1 tối thiểu 0.70; H4 tối thiểu 1.20.',
+        '   - Với Tiền tệ & DXY: M5 tối thiểu 15 pips; M15 tối thiểu 25 pips; H1 tối thiểu 40 pips.',
+        '3. Tính TP chuẩn theo khoảng cách SL vừa xác định: TP1 = 1.2 x khoảng cách SL; TP2 = 2.0 x khoảng cách SL; TP3 = 3.0 x khoảng cách SL.',
+        'CHỈ TRẢ VỀ ĐÚNG 1 CHUỖI JSON THUẦN TÚY THEO MẪU SAU:',
+        `{"action":"MUA hoặc BÁN hoặc MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá sát ${cur}","sl":"mức SL chuẩn","tp1":"mức TP1","tp2":"mức TP2","tp3":"mức TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ưu tiên ...","reasons":["${session}: ...","ATR & RSI: ...","Đa khung M5-M15-H1: ...","La bàn H4: GỒNG tới TP2-TP3 hoặc CHỐT TP1 SỚM ..."],"cancel":"Chạm TP1 hoặc sau 30p/60p/3h chưa khớp thì hủy lệnh."}`,
       ].join('\n');
 
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
