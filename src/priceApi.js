@@ -163,9 +163,10 @@ export async function fetchTechIndicators(sym, tf, session) {
     }
     const rsi = (100 - 100 / (1 + (avgLoss === 0 ? 100 : avgGain / avgLoss))).toFixed(1);
         let rawAtr = avgTr / 14;
-    if (sym.startsWith('XAUUSD')) {
-      const minGold = { M5: 2.5, M15: 4.5, H1: 7.5, H4: 14.0 }[tf] || 4.5;
+       if (sym.startsWith('XAUUSD')) {
+      const minGold = { M5: 3.0, M15: 5.0, H1: 8.5, H4: 15.0 }[tf] || 5.0;
       rawAtr = Math.max(rawAtr, minGold);
+
     } else if (sym.startsWith('BTCUSD')) {
       const minBtc = { M5: 150, M15: 250, H1: 450, H4: 900 }[tf] || 250;
       rawAtr = Math.max(rawAtr, minBtc);
