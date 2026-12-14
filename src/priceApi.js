@@ -36,18 +36,22 @@ export function getAutoDailyNewsVN() {
   return { text: "Theo dõi biến động DXY và lợi suất Mỹ; ưu tiên lệnh Limit tại vùng FVG/EMA có SL đặt sau cấu trúc Swing." };
 }
 
+function buildUrl(sub, domain, path) {
+  return "https:" + "//" + sub + "." + domain + path;
+}
+
 async function fetchSpot(key) {
   if (key === "XAUUSD") {
-    const r = await fetch("https://gold-api.com");
+    const r = await fetch(buildUrl("api", "gold-api.com", "/price/XAU"));
     const d = await r.json();
     if (d && d.price) return Number(d.price);
   }
   if (key === "BTCUSD") {
-    const r = await fetch("https://coinbase.com");
+    const r = await fetch(buildUrl("api", "coinbase.com", "/v2/prices/BTC-USD/spot"));
     const d = await r.json();
     if (d && d.data && d.data.amount) return Number(d.data.amount);
   }
-  const rFx = await fetch("https://er-api.com");
+  const rFx = await fetch(buildUrl("open", "er-api.com", "/v6/latest/USD"));
   const dFx = await rFx.json();
   if (dFx && dFx.rates) {
     if (key === "EURUSD") return 1 / dFx.rates.EUR;
@@ -64,7 +68,7 @@ async function fetchCandles(sym, interval = "M15", size = 80) {
   if (TD_KEY) {
     try {
       const tf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5min" : "15min";
-      const res = await fetch(`https://twelvedata.com{encodeURIComponent(cfg.td)}&interval=${tf}&outputsize=${size}&apikey=${TD_KEY}`);
+      const res = await fetch(buildUrl("api", "twelvedata.com", "/time_series?symbol=" + encodeURIComponent(cfg.td) + "&interval=" + tf + "&outputsize=" + size + "&apikey=" + TD_KEY));
       const data = await res.json();
       if (data && Array.isArray(data.values)) return data.values.reverse().map(c => ({ open: +c.open, high: +c.high, low: +c.low, close: +c.close }));
     } catch {}
@@ -72,7 +76,7 @@ async function fetchCandles(sym, interval = "M15", size = 80) {
   if (cfg.kraken) {
     try {
       const kMin = interval === "H4" ? 240 : interval === "H1" ? 60 : interval === "M5" ? 5 : 15;
-      const res = await fetch(`https://kraken.com{cfg.kraken}&interval=${kMin}`);
+      const res = await fetch(buildUrl("api", "kraken.com", "/0/public/OHLC?pair=" + cfg.kraken + "&interval=" + kMin));
       const json = await res.json();
       const k = json && json.result && Object.keys(json.result).find(x => x !== "last");
       if (k && Array.isArray(json.result[k])) return json.result[k].slice(-size).map(x => ({ open: +x[1], high: +x[2], low: +x[3], close: +x[4] }));
