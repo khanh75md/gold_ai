@@ -60,22 +60,36 @@ export default function App() {
         `Phân tích Sniper MT5 XM. Mã: ${symbol} | Giá: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note}.`,
         tech,
         'QUY TẮC: 1. BUY thì SL < ENTRY < TP1 < TP2 < TP3; SELL thì SL > ENTRY > TP1 > TP2 > TP3. 2. ENTRY quanh vùng FVG/EMA10-50. 3. SL bắt buộc dùng đúng mốc SL_CỨNG_SELL hoặc SL_CỨNG_BUY đã quét Swing ở trên. 4. TP1=1.2R, TP2=2.0R, TP3=3.0R.',
-        `CHỈ TRẢ VỀ JSON: {"action":"MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá quanh ${cur}","sl":"mốc SL cứng","tp1":"mốc TP1","tp2":"mốc TP2","tp3":"mốc TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ...","reasons":["${session}: ...","Cấu trúc SL Swing: ...","ATR & RSI: ...","La bàn H4: ..."],"cancel":"Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh."}`
+        `CHỈ TRẢ VỀ JSON THUẦN TÚY (không markdown): {"action":"MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá quanh ${cur}","sl":"mốc SL cứng","tp1":"mốc TP1","tp2":"mốc TP2","tp3":"mốc TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ...","reasons":["${session}: ...","Cấu trúc SL Swing: ...","ATR & RSI: ...","La bàn H4: ..."],"cancel":"Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh."}`
       ].join('\n');
 
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-      const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
-      let out = '', lastErr = '';
+      const keyParam = encodeURIComponent(rawKey.trim());
 
-      for (const m of models) {
+      // Tự động dò danh sách model khả dụng của chính API Key hiện tại
+      let candidateModels = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+      try {
+        const listRes = await fetch(`https://${host}/v1beta/models?key=${keyParam}`);
+        const listJson = await listRes.json();
+        if (listJson && Array.isArray(listJson.models)) {
+          const valid = listJson.models
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && m.name.includes('gemini'))
+            .map(m => m.name.replace('models/', ''))
+            .sort((a, b) => (b.includes('flash') ? 1 : 0) - (a.includes('flash') ? 1 : 0));
+          if (valid.length) candidateModels = valid.slice(0, 4);
+        }
+      } catch {}
+
+      let out = '', lastErr = '';
+      for (const m of candidateModels) {
         try {
-          const url = `https://${host}/v1beta/models/${m}:generateContent?key=${encodeURIComponent(rawKey.trim())}`;
+          const url = `https://${host}/v1beta/models/${m}:generateContent?key=${keyParam}`;
           const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.25, maxOutputTokens: 800, responseMimeType: 'application/json' }
+              generationConfig: { temperature: 0.25, maxOutputTokens: 900 }
             })
           });
           const jsonRes = await res.json();
@@ -85,9 +99,7 @@ export default function App() {
           } else {
             lastErr = jsonRes?.error?.message || `HTTP ${res.status}`;
           }
-        } catch (err) {
-          lastErr = err.message;
-        }
+        } catch (err) { lastErr = err.message; }
       }
 
       if (!out) throw new Error(`Lỗi Gemini API: ${lastErr || 'Thử lại sau vài giây.'}`);
@@ -106,11 +118,8 @@ export default function App() {
         cancel: parsed.cancel || 'Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh.',
         time: clock
       });
-    } catch (e) {
-      setError(`${e?.message || String(e)}`);
-    } finally {
-      setLoading(false);
-    }
+    } catch (e) { setError(`${e?.message || String(e)}`); }
+    finally { setLoading(false); }
   };
 
   return (
@@ -123,3 +132,4 @@ export default function App() {
     />
   );
 }
+
