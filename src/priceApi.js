@@ -1,276 +1,221 @@
 // src/priceApi.js
-// AI Sniper Pro - Core Market Data & Smart Swing SL/TP Engine (Single Block)
-
-const TWELVE_DATA_KEY = import.meta.env.VITE_TWELVE_DATA_KEY || "";
-const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY || "";
+const TD_KEY = import.meta.env.VITE_TWELVE_DATA_KEY || "";
+const GEMINI_KEY = import.meta.env.VITE_GEMINI_API_KEY || "";
 
 export const SYMBOLS_CONFIG = {
-  "XAU/USD": { td: "XAU/USD", yahoo: "GC=F", name: "Vàng (XAUUSD)", decimals: 2, pipSize: 0.1, roundStep: 5.0, baseSpread: 0.35 },
-  "BTC/USD": { td: "BTC/USD", yahoo: "BTC-USD", name: "Bitcoin (BTCUSD)", decimals: 2, pipSize: 1.0, roundStep: 100.0, baseSpread: 18.0 },
-  "WTI/USD": { td: "WTI/USD", yahoo: "CL=F", name: "Dầu Thô (USOIL)", decimals: 2, pipSize: 0.01, roundStep: 1.0, baseSpread: 0.04 },
-  "DXY":     { td: "DXY",     yahoo: "DX-Y.NYB", name: "Chỉ số USD (DXY)", decimals: 3, pipSize: 0.01, roundStep: 0.5, baseSpread: 0.02 },
-  "EUR/USD": { td: "EUR/USD", yahoo: "EURUSD=X", name: "EUR/USD", decimals: 5, pipSize: 0.0001, roundStep: 0.005, baseSpread: 0.00015 },
-  "GBP/USD": { td: "GBP/USD", yahoo: "GBPUSD=X", name: "GBP/USD", decimals: 5, pipSize: 0.0001, roundStep: 0.005, baseSpread: 0.00018 },
-  "USD/JPY": { td: "USD/JPY", yahoo: "JPY=X", name: "USD/JPY", decimals: 3, pipSize: 0.01, roundStep: 0.5, baseSpread: 0.018 },
-  "AUD/USD": { td: "AUD/USD", yahoo: "AUDUSD=X", name: "AUD/USD", decimals: 5, pipSize: 0.0001, roundStep: 0.005, baseSpread: 0.00016 }
+  "XAU/USD": { td: "XAU/USD", yahoo: "GC=F", name: "Vàng (XAUUSD)", decimals: 2, roundStep: 5.0, baseSpread: 0.35 },
+  "BTC/USD": { td: "BTC/USD", yahoo: "BTC-USD", name: "Bitcoin (BTCUSD)", decimals: 2, roundStep: 100.0, baseSpread: 18.0 },
+  "WTI/USD": { td: "WTI/USD", yahoo: "CL=F", name: "Dầu Thô (USOIL)", decimals: 2, roundStep: 1.0, baseSpread: 0.04 },
+  "DXY":     { td: "DXY",     yahoo: "DX-Y.NYB", name: "Chỉ số USD (DXY)", decimals: 3, roundStep: 0.5, baseSpread: 0.02 },
+  "EUR/USD": { td: "EUR/USD", yahoo: "EURUSD=X", name: "EUR/USD", decimals: 5, roundStep: 0.005, baseSpread: 0.00015 },
+  "GBP/USD": { td: "GBP/USD", yahoo: "GBPUSD=X", name: "GBP/USD", decimals: 5, roundStep: 0.005, baseSpread: 0.00018 },
+  "USD/JPY": { td: "USD/JPY", yahoo: "JPY=X", name: "USD/JPY", decimals: 3, roundStep: 0.5, baseSpread: 0.018 },
+  "AUD/USD": { td: "AUD/USD", yahoo: "AUDUSD=X", name: "AUD/USD", decimals: 5, roundStep: 0.005, baseSpread: 0.00016 }
 };
 
-function normalizeSymbol(rawSymbol) {
-  if (!rawSymbol) return "XAU/USD";
-  const clean = rawSymbol.toUpperCase().replace(/[^A-Z0-9/]/g, "");
-  if (SYMBOLS_CONFIG[clean]) return clean;
-  if (clean.includes("XAU") || clean.includes("GOLD")) return "XAU/USD";
-  if (clean.includes("BTC")) return "BTC/USD";
-  if (clean.includes("OIL") || clean.includes("WTI") || clean.includes("CL")) return "WTI/USD";
-  if (clean.includes("DXY")) return "DXY";
-  if (clean === "EURUSD") return "EUR/USD";
-  if (clean === "GBPUSD") return "GBP/USD";
-  if (clean === "USDJPY") return "USD/JPY";
-  if (clean === "AUDUSD") return "AUD/USD";
+function normalizeSymbol(raw) {
+  const s = (raw || "XAU/USD").toUpperCase().replace(/[^A-Z0-9/]/g, "");
+  if (SYMBOLS_CONFIG[s]) return s;
+  if (s.includes("XAU") || s.includes("GOLD")) return "XAU/USD";
+  if (s.includes("BTC")) return "BTC/USD";
+  if (s.includes("OIL") || s.includes("WTI") || s.includes("CL")) return "WTI/USD";
+  if (s.includes("DXY")) return "DXY";
+  if (s === "EURUSD") return "EUR/USD";
+  if (s === "GBPUSD") return "GBP/USD";
+  if (s === "USDJPY") return "USD/JPY";
+  if (s === "AUDUSD") return "AUD/USD";
   return "XAU/USD";
 }
 
-export async function fetchCandles(symbolKey, interval = "15min", outputsize = 100) {
-  const normKey = normalizeSymbol(symbolKey);
-  const cfg = SYMBOLS_CONFIG[normKey];
+export async function fetchCandles(symbolKey, interval = "15min", size = 80) {
+  const key = normalizeSymbol(symbolKey);
+  const cfg = SYMBOLS_CONFIG[key];
 
-  if (TWELVE_DATA_KEY) {
+  if (TD_KEY) {
     try {
-      const tdInterval =
-        interval === "H1" || interval === "1h" ? "1h" :
-        interval === "H4" || interval === "4h" ? "4h" :
-        interval === "M5" || interval === "5min" ? "5min" : "15min";
-
-      const baseTd = "https://twelvedata.com";
-      const url = `${baseTd}?symbol=${encodeURIComponent(cfg.td)}&interval=${tdInterval}&outputsize=${outputsize}&apikey=${TWELVE_DATA_KEY}`;
+      const tf = interval === "H1" ? "1h" : interval === "H4" ? "4h" : interval === "M5" ? "5min" : "15min";
+      const url = "https://twelvedata.com" + encodeURIComponent(cfg.td) + "&interval=" + tf + "&outputsize=" + size + "&apikey=" + TD_KEY;
       const res = await fetch(url);
       const data = await res.json();
-
       if (data && Array.isArray(data.values)) {
         return data.values.reverse().map(c => ({
           datetime: c.datetime,
-          open: parseFloat(c.open),
-          high: parseFloat(c.high),
-          low: parseFloat(c.low),
-          close: parseFloat(c.close)
+          open: +c.open,
+          high: +c.high,
+          low: +c.low,
+          close: +c.close
         }));
       }
-    } catch (err) {
-      console.warn("Twelve Data fallback to Yahoo:", err);
+    } catch (e) {
+      console.warn("TD fallback:", e);
     }
   }
 
-  try {
-    const yInterval = interval === "H1" || interval === "H4" || interval === "1h" || interval === "4h" ? "60m" : interval === "M5" || interval === "5min" ? "5m" : "15m";
-    const range = yInterval === "60m" ? "1mo" : "5d";
-    const baseYahoo = "https://yahoo.com";
-    const yahooUrl = `${baseYahoo}${encodeURIComponent(cfg.yahoo)}?interval=${yInterval}&range=${range}`;
-    const proxyUrl = `https://allorigins.win{encodeURIComponent(yahooUrl)}`;
+  const yTf = interval === "H1" || interval === "H4" ? "60m" : interval === "M5" ? "5m" : "15m";
+  const range = yTf === "60m" ? "1mo" : "5d";
+  const yUrl = "https://yahoo.com" + encodeURIComponent(cfg.yahoo) + "?interval=" + yTf + "&range=" + range;
+  const res = await fetch("https://allorigins.win" + encodeURIComponent(yUrl));
+  const json = await res.json();
+  const result = json && json.chart && json.chart.result && json.chart.result[0];
+  if (!result) throw new Error("Không tải được dữ liệu giá " + key);
 
-    const res = await fetch(proxyUrl);
-    const json = await res.json();
-    const result = json?.chart?.result?.at(0);
-    if (!result) throw new Error("Dữ liệu Yahoo Finance trống");
-
-    const quotes = result.indicators.quote.at(0);
-    const timestamps = result.timestamp || [];
-
-    const candles = [];
-    for (let i = 0; i < timestamps.length; i++) {
-      if (
-        quotes.open[i] !== null &&
-        quotes.high[i] !== null &&
-        quotes.low[i] !== null &&
-        quotes.close[i] !== null
-      ) {
-        candles.push({
-          datetime: new Date(timestamps[i] * 1000).toISOString(),
-          open: Number(quotes.open[i]),
-          high: Number(quotes.high[i]),
-          low: Number(quotes.low[i]),
-          close: Number(quotes.close[i])
-        });
-      }
+  const q = result.indicators.quote[0];
+  const ts = result.timestamp || [];
+  const candles = [];
+  for (let i = 0; i < ts.length; i++) {
+    if (q.open[i] != null && q.high[i] != null && q.low[i] != null && q.close[i] != null) {
+      candles.push({
+        datetime: new Date(ts[i] * 1000).toISOString(),
+        open: +q.open[i],
+        high: +q.high[i],
+        low: +q.low[i],
+        close: +q.close[i]
+      });
     }
-    return candles.slice(-outputsize);
-  } catch (err) {
-    throw new Error(`Không thể tải dữ liệu nến cho ${normKey}: ${err.message}`);
   }
+  return candles.slice(-size);
 }
 
-function calculateIndicators(candles) {
+function calcStats(candles) {
   const closes = candles.map(c => c.close);
-
-  const calcEMA = (data, period) => {
-    if (!data.length) return 0;
-    const k = 2 / (period + 1);
-    let ema = data.at(0);
-    for (let i = 1; i < data.length; i++) {
-      ema = data[i] * k + ema * (1 - k);
-    }
-    return ema;
-  };
+  const ema = (arr, p) => arr.reduce((acc, v, i) => (i === 0 ? v : v * (2 / (p + 1)) + acc * (1 - 2 / (p + 1))), 0);
 
   let trSum = 0;
   for (let i = 1; i < candles.length; i++) {
-    const tr = Math.max(
-      candles[i].high - candles[i].low,
-      Math.abs(candles[i].high - candles[i - 1].close),
-      Math.abs(candles[i].low - candles[i - 1].close)
-    );
-    if (i <= 14) trSum += tr;
-    else trSum = (trSum * 13 + tr) / 14;
+    const tr = Math.max(candles[i].high - candles[i].low, Math.abs(candles[i].high - candles[i - 1].close), Math.abs(candles[i].low - candles[i - 1].close));
+    trSum = i <= 14 ? trSum + tr : (trSum * 13 + tr) / 14;
   }
   const atr14 = candles.length > 1 ? trSum / Math.min(14, candles.length - 1) : 0;
 
-  let gains = 0;
-  let losses = 0;
-  const startIdx = Math.max(1, closes.length - 14);
-  for (let i = startIdx; i < closes.length; i++) {
-    const diff = closes[i] - closes[i - 1];
-    if (diff >= 0) gains += diff;
-    else losses -= diff;
+  let gains = 0, losses = 0;
+  for (let i = Math.max(1, closes.length - 14); i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d >= 0) gains += d; else losses -= d;
   }
-  const rs = losses === 0 ? 100 : gains / losses;
-  const rsi14 = 100 - 100 / (1 + rs);
+  const rsi14 = 100 - 100 / (1 + (losses === 0 ? 100 : gains / losses));
 
-  return {
-    ema10: calcEMA(closes, 10),
-    ema50: calcEMA(closes, 50),
-    atr14,
-    rsi14,
-    currentPrice: closes.at(-1) || 0
-  };
+  return { ema10: ema(closes, 10), ema50: ema(closes, 50), atr14, rsi14, price: closes[closes.length - 1] || 0 };
 }
 
-function detectSwingPoints(candles, lookback = 60) {
-  const slice = candles.slice(-lookback);
-  const swingHighs = [];
-  const swingLows = [];
-
-  for (let i = 2; i < slice.length - 2; i++) {
-    const isSwingHigh =
-      slice[i].high > slice[i - 1].high &&
-      slice[i].high > slice[i - 2].high &&
-      slice[i].high >= slice[i + 1].high &&
-      slice[i].high >= slice[i + 2].high;
-
-    const isSwingLow =
-      slice[i].low < slice[i - 1].low &&
-      slice[i].low < slice[i - 2].low &&
-      slice[i].low <= slice[i + 1].low &&
-      slice[i].low <= slice[i + 2].low;
-
-    if (isSwingHigh) {
-      swingHighs.push({ price: slice[i].high, index: i, time: slice[i].datetime });
-    }
-    if (isSwingLow) {
-      swingLows.push({ price: slice[i].low, index: i, time: slice[i].datetime });
-    }
+function getSwings(candles, lookback = 60) {
+  const s = candles.slice(-lookback);
+  const highs = [], lows = [];
+  for (let i = 2; i < s.length - 2; i++) {
+    if (s[i].high > s[i - 1].high && s[i].high > s[i - 2].high && s[i].high >= s[i + 1].high && s[i].high >= s[i + 2].high) highs.push(s[i].high);
+    if (s[i].low < s[i - 1].low && s[i].low < s[i - 2].low && s[i].low <= s[i + 1].low && s[i].low <= s[i + 2].low) lows.push(s[i].low);
   }
-
-  return { swingHighs, swingLows };
-}
-
-function getSpreadMultiplier() {
-  const now = new Date();
-  const vnHour = (now.getUTCHours() + 7) % 24;
-  const dayOfWeek = now.getUTCDay();
-
-  if ((dayOfWeek === 1 && vnHour < 9) || (vnHour >= 4 && vnHour <= 8)) {
-    return 2.5;
-  }
-  return 1.2;
-}
-
-function calculateStructuralSL({
-  direction,
-  entryPrice,
-  candlesM15,
-  candlesH1,
-  atrM15,
-  atrH1,
-  symbolKey
-}) {
-  const cfg = SYMBOLS_CONFIG[symbolKey] || SYMBOLS_CONFIG["XAU/USD"];
-  const spreadBuffer = cfg.baseSpread * getSpreadMultiplier();
-
-  const m15Swings = detectSwingPoints(candlesM15, 65);
-  const h1Swings = detectSwingPoints(candlesH1, 48);
-
-  let rawSL = 0;
-  let structureReason = "";
-
-  if (direction === "SELL") {
-    const minDistance = Math.max(atrM15 * 0.8, cfg.baseSpread * 3);
-    const validM15Highs = m15Swings.swingHighs
-      .filter(s => s.price > entryPrice + minDistance)
-      .sort((a, b) => a.price - b.price);
-
-    const validH1Highs = h1Swings.swingHighs
-      .filter(s => s.price > entryPrice + minDistance)
-      .sort((a, b) => a.price - b.price);
-
-    if (validM15Highs.length > 0) {
-      const topM15 = validM15Highs.at(0).price;
-      rawSL = topM15 + atrM15 * 0.35 + spreadBuffer;
-      structureReason = `Neo trên đỉnh Swing High M15 (${topM15.toFixed(cfg.decimals)})`;
-    } else if (validH1Highs.length > 0) {
-      const topH1 = validH1Highs.at(0).price;
-      rawSL = topH1 + atrH1 * 0.25 + spreadBuffer;
-      structureReason = `Neo trên đỉnh cấu trúc H1 (${topH1.toFixed(cfg.decimals)})`;
-    } else {
-      rawSL = entryPrice + atrH1 * 1.5 + spreadBuffer;
-      structureReason = `Mở rộng 1.5x ATR H1 (phá đỉnh cấu trúc)`;
-    }
-
-    const remainder = rawSL % cfg.roundStep;
-    if (cfg.roundStep - remainder < atrM15 * 0.4) {
-      rawSL += atrM15 * 0.45;
-    }
-  } else {
-    const minDistance = Math.max(atrM15 * 0.8, cfg.baseSpread * 3);
-    const validM15Lows = m15Swings.swingLows
-      .filter(s => s.price < entryPrice - minDistance)
-      .sort((a, b) => b.price - a.price);
-
-    const validH1Lows = h1Swings.swingLows
-      .filter(s => s.price < entryPrice - minDistance)
-      .sort((a, b) => b.price - a.price);
-
-    if (validM15Lows.length > 0) {
-      const botM15 = validM15Lows.at(0).price;
-      rawSL = botM15 - atrM15 * 0.35 - spreadBuffer;
-      structureReason = `Neo dưới đáy Swing Low M15 (${botM15.toFixed(cfg.decimals)})`;
-    } else if (validH1Lows.length > 0) {
-      const botH1 = validH1Lows.at(0).price;
-      rawSL = botH1 - atrH1 * 0.25 - spreadBuffer;
-      structureReason = `Neo dưới đáy cấu trúc H1 (${botH1.toFixed(cfg.decimals)})`;
-    } else {
-      rawSL = entryPrice - atrH1 * 1.5 - spreadBuffer;
-      structureReason = `Mở rộng 1.5x ATR H1 (phá đáy cấu trúc)`;
-    }
-
-    const remainder = rawSL % cfg.roundStep;
-    if (remainder < atrM15 * 0.4) {
-      rawSL -= atrM15 * 0.45;
-    }
-  }
-
-  return {
-    slPrice: Number(rawSL.toFixed(cfg.decimals)),
-    structureReason,
-    spreadBufferApplied: Number(spreadBuffer.toFixed(cfg.decimals))
-  };
+  return { highs, lows };
 }
 
 export async function analyzeMarketSniper(symbolKey = "XAU/USD", timeframe = "M15", brokerOffset = 0) {
-  const normKey = normalizeSymbol(symbolKey);
-  const cfg = SYMBOLS_CONFIG[normKey];
+  const key = normalizeSymbol(symbolKey);
+  const cfg = SYMBOLS_CONFIG[key];
+  const [cM15, cH1] = await Promise.all([fetchCandles(key, "M15", 80), fetchCandles(key, "H1", 60)]);
 
-  const [candlesM15, candlesH1] = await Promise.all([
-    fetchCandles(normKey, "M15", 80),
-    fetchCandles(normKey, "H1", 60)
-  ]);
+  const m15 = calcStats(cM15);
+  const h1 = calcStats(cH1);
+  const livePrice = m15.price + brokerOffset;
 
-  const indM15 = calculateIndicators(candlesM15);
+  const isBull = h1.ema10 > h1.ema50;
+  const direction = m15.rsi14 >= 65 ? "SELL" : m15.rsi14 <= 35 ? "BUY" : isBull ? "BUY" : "SELL";
+  const orderType = direction === "SELL" ? "BÁN LIMIT" : "MUA LIMIT";
+
+  const entryCenter = direction === "SELL"
+    ? Math.max(livePrice, m15.ema10 + m15.atr14 * 0.45) + brokerOffset
+    : Math.min(livePrice, m15.ema10 - m15.atr14 * 0.45) + brokerOffset;
+
+  const halfZone = m15.atr14 * 0.18;
+  const entryLow = +(entryCenter - halfZone).toFixed(cfg.decimals);
+  const entryHigh = +(entryCenter + halfZone).toFixed(cfg.decimals);
+
+  const vnHour = (new Date().getUTCHours() + 7) % 24;
+  const spreadBuf = cfg.baseSpread * (vnHour >= 4 && vnHour <= 8 ? 2.5 : 1.2);
+  const minDist = Math.max(m15.atr14 * 0.8, cfg.baseSpread * 3);
+
+  const swM15 = getSwings(cM15, 65);
+  const swH1 = getSwings(cH1, 48);
+
+  let rawSL = 0;
+  let slReason = "";
+
+  if (direction === "SELL") {
+    const hM15 = swM15.highs.filter(p => p > entryCenter + minDist).sort((a, b) => a - b);
+    const hH1 = swH1.highs.filter(p => p > entryCenter + minDist).sort((a, b) => a - b);
+    if (hM15.length) {
+      rawSL = hM15[0] + m15.atr14 * 0.35 + spreadBuf;
+      slReason = "Neo trên đỉnh Swing High M15 (" + hM15[0].toFixed(cfg.decimals) + ")";
+    } else if (hH1.length) {
+      rawSL = hH1[0] + h1.atr14 * 0.25 + spreadBuf;
+      slReason = "Neo trên đỉnh cấu trúc H1 (" + hH1[0].toFixed(cfg.decimals) + ")";
+    } else {
+      rawSL = entryCenter + h1.atr14 * 1.5 + spreadBuf;
+      slReason = "Mở rộng 1.5x ATR H1";
+    }
+    if (cfg.roundStep - (rawSL % cfg.roundStep) < m15.atr14 * 0.4) rawSL += m15.atr14 * 0.45;
+  } else {
+    const lM15 = swM15.lows.filter(p => p < entryCenter - minDist).sort((a, b) => b - a);
+    const lH1 = swH1.lows.filter(p => p < entryCenter - minDist).sort((a, b) => b - a);
+    if (lM15.length) {
+      rawSL = lM15[0] - m15.atr14 * 0.35 - spreadBuf;
+      slReason = "Neo dưới đáy Swing Low M15 (" + lM15[0].toFixed(cfg.decimals) + ")";
+    } else if (lH1.length) {
+      rawSL = lH1[0] - h1.atr14 * 0.25 - spreadBuf;
+      slReason = "Neo dưới đáy cấu trúc H1 (" + lH1[0].toFixed(cfg.decimals) + ")";
+    } else {
+      rawSL = entryCenter - h1.atr14 * 1.5 - spreadBuf;
+      slReason = "Mở rộng 1.5x ATR H1";
+    }
+    if (rawSL % cfg.roundStep < m15.atr14 * 0.4) rawSL -= m15.atr14 * 0.45;
+  }
+
+  const finalSL = +(rawSL + brokerOffset).toFixed(cfg.decimals);
+  const risk = Math.abs(finalSL - entryCenter);
+  const mult = direction === "SELL" ? -1 : 1;
+
+  const tp1 = +(entryCenter + mult * risk * 1.0).toFixed(cfg.decimals);
+  const tp2 = +(entryCenter + mult * risk * 2.0).toFixed(cfg.decimals);
+  const tp3 = +(entryCenter + mult * risk * 3.0).toFixed(cfg.decimals);
+
+  let summary = "Ưu tiên " + orderType + " theo cấu trúc M15-H1. SL đặt sau đỉnh/đáy an toàn.";
+  if (GEMINI_KEY) {
+    try {
+      const gUrl = "https://googleapis.com" + GEMINI_KEY;
+      const gRes = await fetch(gUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: "Nhận định ngắn 2 câu tiếng Việt cho kèo " + orderType + " " + key + " giá " + livePrice.toFixed(cfg.decimals) + ", SL " + finalSL + " (" + slReason + ")." }] }] })
+      });
+      const gData = await gRes.json();
+      const txt = gData && gData.candidates && gData.candidates[0] && gData.candidates[0].content.parts[0].text;
+      if (txt) summary = txt.trim();
+    } catch (e) {
+      console.warn("Gemini fallback:", e);
+    }
+  }
+
+  return {
+    symbol: key,
+    timeframe,
+    currentPrice: +livePrice.toFixed(cfg.decimals),
+    price: +livePrice.toFixed(cfg.decimals),
+    orderType,
+    direction,
+    confidence: Math.min(92, Math.max(72, Math.round(75 + Math.abs(m15.rsi14 - 50) * 0.4))),
+    entryRange: entryLow.toFixed(cfg.decimals) + " - " + entryHigh.toFixed(cfg.decimals),
+    entry: entryLow.toFixed(cfg.decimals) + " - " + entryHigh.toFixed(cfg.decimals),
+    entryLow,
+    entryHigh,
+    sl: finalSL,
+    stopLoss: finalSL,
+    tp1,
+    tp2,
+    tp3,
+    rrRatio: "1 : 2.0",
+    atr: +m15.atr14.toFixed(cfg.decimals),
+    rsi: +m15.rsi14.toFixed(1),
+    ema10: +m15.ema10.toFixed(cfg.decimals),
+    ema50: +m15.ema50.toFixed(cfg.decimals),
+    summary,
+    reasons: [
+      "Cấu trúc SL: " + slReason + " (Đệm spread: " + spreadBuf.toFixed(cfg.decimals) + ").",
+      "Chỉ báo: RSI M15 = " + m15.rsi14.toFixed(1) + " | ATR M15 = " + m15.atr14.toFixed(cfg.decimals) + " | ATR H1 = " + h1.atr14.toFixed(cfg.decimals),
