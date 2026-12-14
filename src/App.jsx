@@ -69,9 +69,8 @@ export default function App() {
         tech,
         'QUY TẮC TÍNH ENTRY & SL THỰC CHIẾN (TUYỆT ĐỐI KHÔNG CỘNG TRỪ SỐ CHẴN MÁY MÓC):',
         '1. Toán học: BUY/MUA thì SL < ENTRY < TP1 < TP2 < TP3; SELL/BÁN thì SL > ENTRY > TP1 > TP2 > TP3.',
-               '2. Vùng ENTRY: Ưu tiên đặt tại vùng FVG (Fair Value Gap) trùng với vùng đệm EMA10 - EMA50 (ghi dạng vùng 2 đầu cách giá hiện tại tối đa 0.8xATR).',
-        '3. Điểm Cắt lỗ (SL) tối ưu: Đặt núp ngay phía sau mép ngoài vùng FVG hoặc đường EMA50. Khoảng cách từ Entry đến SL BẮT BUỘC khóa chặt trong khoảng 1.1xATR đến 1.4xATR (không đặt xa hơn 1.4xATR để tránh gồng lỗ).',
-
+        '2. Vùng ENTRY: Ưu tiên đặt tại vùng FVG (Fair Value Gap) trùng với vùng đệm EMA10 - EMA50 (ghi dạng vùng 2 đầu cách giá hiện tại tối đa 0.8xATR).',
+       '3. Điểm Cắt lỗ (SL) an toàn chống quét râu: Đặt núp phía sau Đáy/Đỉnh SMC, vùng FVG hoặc đường EMA50, đồng thời cộng thêm đệm chống quét râu sau cản (XAUUSD +2.0 giá; BTCUSD +60 giá; Dầu +0.15; Tiền tệ +8 pips; DXY +0.06). Khoảng cách từ Entry đến SL bắt buộc nằm trong khoảng 1.5xATR đến 1.8xATR.',
         '4. TP1, TP2, TP3 đặt tại các vùng cản kỹ thuật / số tròn tâm lý theo tỷ lệ 1.2R, 2.0R, 3.0R. Cảnh báo GỒNG TP2 hay CHỐT TP1 SỚM theo khung H4.',
         'CHỈ TRẢ VỀ ĐÚNG 1 CHUỖI JSON THUẦN TÚY THEO MẪU SAU:',
         `{"action":"MUA hoặc BÁN hoặc MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá 2 đầu quanh ${cur}","sl":"1 mốc giá SL núp sau cản","tp1":"mốc TP1","tp2":"mốc TP2","tp3":"mốc TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ưu tiên ...","reasons":["${session}: ...","ATR & RSI: ...","Đa khung M5-M15-H1: ...","La bàn H4: GỒNG tới TP2-TP3 hoặc CHỐT TP1 SỚM ..."],"cancel":"Chạm TP1 hoặc sau 30p/60p/3h chưa khớp thì hủy lệnh."}`,
