@@ -1,14 +1,12 @@
-const TD_KEY = import.meta.env.VITE_TWELVE_DATA_KEY || "";
-
 export const SYMBOLS_CONFIG = {
-  "XAUUSD": { td: "XAU/USD", binance: "PAXGUSDT", kraken: "PAXGUSD", decimals: 2, roundStep: 5.0, baseSpread: 0.35, minAtr: 2.80 },
-  "BTCUSD": { td: "BTC/USD", binance: "BTCUSDT",  kraken: "XBTUSD",  decimals: 2, roundStep: 100.0, baseSpread: 18.0, minAtr: 180.0 },
-  "USOIL":  { td: "WTI/USD", binance: "",         kraken: "",        decimals: 2, roundStep: 1.0, baseSpread: 0.04, minAtr: 0.28 },
-  "DXY":    { td: "DXY",     binance: "",         kraken: "",        decimals: 3, roundStep: 0.5, baseSpread: 0.02, minAtr: 0.08 },
-  "EURUSD": { td: "EUR/USD", binance: "EURUSDT",  kraken: "EURUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00015, minAtr: 0.0008 },
-  "GBPUSD": { td: "GBP/USD", binance: "",         kraken: "GBPUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00018, minAtr: 0.0010 },
-  "USDJPY": { td: "USD/JPY", binance: "",         kraken: "USDJPY",  decimals: 3, roundStep: 0.5, baseSpread: 0.018, minAtr: 0.12 },
-  "AUDUSD": { td: "AUD/USD", binance: "",         kraken: "AUDUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00016, minAtr: 0.0007 }
+  "XAUUSD": { binance: "PAXGUSDT", kraken: "PAXGUSD", decimals: 2, roundStep: 5.0, baseSpread: 0.35, minAtr: 2.80 },
+  "BTCUSD": { binance: "BTCUSDT",  kraken: "XBTUSD",  decimals: 2, roundStep: 100.0, baseSpread: 18.0, minAtr: 180.0 },
+  "USOIL":  { binance: "",         kraken: "",        decimals: 2, roundStep: 1.0, baseSpread: 0.04, minAtr: 0.28 },
+  "DXY":    { binance: "",         kraken: "",        decimals: 3, roundStep: 0.5, baseSpread: 0.02, minAtr: 0.08 },
+  "EURUSD": { binance: "EURUSDT",  kraken: "EURUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00015, minAtr: 0.0008 },
+  "GBPUSD": { binance: "",         kraken: "GBPUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00018, minAtr: 0.0010 },
+  "USDJPY": { binance: "",         kraken: "USDJPY",  decimals: 3, roundStep: 0.5, baseSpread: 0.018, minAtr: 0.12 },
+  "AUDUSD": { binance: "",         kraken: "AUDUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00016, minAtr: 0.0007 }
 };
 
 function normSym(raw) {
@@ -21,26 +19,24 @@ function normSym(raw) {
 }
 
 async function fetchFast(url, ms = 2500) {
-  const ctrl = new AbortController();
-  const id = setTimeout(() => ctrl.abort(), ms);
+  const ctrl = new AbortController(), id = setTimeout(() => ctrl.abort(), ms);
   try { const r = await fetch(url, { signal: ctrl.signal }); clearTimeout(id); return r; } catch (e) { clearTimeout(id); throw e; }
 }
 
 export function getSavedOffset(sym = "XAUUSD") { try { return parseFloat(localStorage.getItem("sniper_offset_" + normSym(sym))) || 0; } catch { return 0; } }
 export function saveOffset(sym = "XAUUSD", val = 0) { try { localStorage.setItem("sniper_offset_" + normSym(sym), String(parseFloat(val) || 0)); } catch {} }
-export function getAutoDailyNewsVN() { return { text: "Theo dõi biến động DXY và lợi suất Mỹ; ưu tiên lệnh Limit tại vùng FVG/EMA có SL đặt sau cấu trúc Swing." }; }
+export function getAutoDailyNewsVN() { return { text: "Theo dõi DXY và lợi suất Mỹ; ưu tiên Limit tại vùng FVG/EMA có SL đặt sau cấu trúc Swing." }; }
 function buildUrl(sub, domain, path) { return "https:" + "//" + sub + "." + domain + path; }
 
 async function fetchSpot(key) {
   const cfg = SYMBOLS_CONFIG[key];
   if (cfg && cfg.binance) {
-    try { const r = await fetchFast(buildUrl("api", "binance.com", "/api/v3/ticker/price?symbol=" + cfg.binance), 2000); const d = await r.json(); if (d && d.price) return Number(d.price); } catch {}
+    try { const r = await fetchFast(buildUrl("api", "binance.com", "/api/v3/ticker/price?symbol=" + cfg.binance), 2000), d = await r.json(); if (d && d.price) return Number(d.price); } catch {}
   }
   if (key === "XAUUSD" || key === "BTCUSD") {
-    try { const r = await fetchFast(buildUrl("api", "coinbase.com", "/v2/prices/" + (key === "XAUUSD" ? "PAXG-USD" : "BTC-USD") + "/spot"), 2000); const d = await r.json(); if (d && d.data && d.data.amount) return Number(d.data.amount); } catch {}
+    try { const r = await fetchFast(buildUrl("api", "coinbase.com", "/v2/prices/" + (key === "XAUUSD" ? "PAXG-USD" : "BTC-USD") + "/spot"), 2000), d = await r.json(); if (d && d.data && d.data.amount) return Number(d.data.amount); } catch {}
   }
-  const rFx = await fetchFast(buildUrl("open", "er-api.com", "/v6/latest/USD"), 2500);
-  const dFx = await rFx.json();
+  const rFx = await fetchFast(buildUrl("open", "er-api.com", "/v6/latest/USD"), 2500), dFx = await rFx.json();
   if (dFx && dFx.rates) {
     if (key === "EURUSD") return 1 / dFx.rates.EUR;
     if (key === "GBPUSD") return 1 / dFx.rates.GBP;
@@ -51,27 +47,25 @@ async function fetchSpot(key) {
   return 0;
 }
 
-async function fetchCandles(sym, interval = "M15", size = 70, fallbackSpot = 0) {
+async function fetchCandles(sym, interval = "M15", size = 65, fallbackSpot = 0) {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key];
   if (cfg.binance) {
     try {
       const bTf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5m" : "15m";
-      const res = await fetchFast(buildUrl("api", "binance.com", "/api/v3/klines?symbol=" + cfg.binance + "&interval=" + bTf + "&limit=" + size), 2200);
-      const data = await res.json();
+      const res = await fetchFast(buildUrl("api", "binance.com", "/api/v3/klines?symbol=" + cfg.binance + "&interval=" + bTf + "&limit=" + size), 2200), data = await res.json();
       if (Array.isArray(data) && data.length > 10) return data.map(k => ({ open: +k.at(1), high: +k.at(2), low: +k.at(3), close: +k.at(4) }));
     } catch {}
   }
   if (cfg.kraken) {
     try {
       const kMin = interval === "H4" ? 240 : interval === "H1" ? 60 : interval === "M5" ? 5 : 15;
-      const res = await fetchFast(buildUrl("api", "kraken.com", "/0/public/OHLC?pair=" + cfg.kraken + "&interval=" + kMin), 2200);
-      const json = await res.json();
+      const res = await fetchFast(buildUrl("api", "kraken.com", "/0/public/OHLC?pair=" + cfg.kraken + "&interval=" + kMin), 2200), json = await res.json();
       const k = json && json.result && Object.keys(json.result).find(x => x !== "last");
       if (k && Array.isArray(json.result[k])) return json.result[k].slice(-size).map(x => ({ open: +x.at(1), high: +x.at(2), low: +x.at(3), close: +x.at(4) }));
     } catch {}
   }
   const spot = fallbackSpot || (await fetchSpot(key));
-  if (!spot) throw new Error("Không kết nối được nguồn giá " + key);
+  if (!spot) throw new Error("Lỗi nguồn giá " + key);
   return Array.from({ length: size }, (_, i) => { const p = spot + Math.sin(i * 0.3) * (spot * 0.0015); return { open: p, high: p * 1.001, low: p * 0.999, close: i === size - 1 ? spot : p }; });
 }
 
@@ -101,7 +95,7 @@ export async function fetchLiveMarketPrice(sym = "XAUUSD") {
 export async function fetchTechIndicators(sym = "XAUUSD", tf = "M15", session = "Phiên Á", knownPrice = 0) {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key], offset = getSavedOffset(key);
   const rawSpot = knownPrice > 0 ? knownPrice - offset : await fetchSpot(key);
-  const all = await Promise.all(new Array(fetchCandles(key, "M5", 55, rawSpot), fetchCandles(key, "M15", 70, rawSpot), fetchCandles(key, "H1", 55, rawSpot), fetchCandles(key, "H4", 45, rawSpot)));
+  const all = await Promise.all(new Array(fetchCandles(key, "M5", 50, rawSpot), fetchCandles(key, "M15", 65, rawSpot), fetchCandles(key, "H1", 50, rawSpot), fetchCandles(key, "H4", 40, rawSpot)));
   const m5 = calcStats(all.at(0), cfg.minAtr * 0.6), m15 = calcStats(all.at(1), cfg.minAtr), h1 = calcStats(all.at(2), cfg.minAtr * 1.8), h4 = calcStats(all.at(3), cfg.minAtr * 3.0);
   const spotLive = knownPrice > 0 ? knownPrice : (rawSpot || m15.price) + offset, atr = m15.atr14;
   const vnHour = (new Date().getUTCHours() + 7) % 24, spreadBuf = cfg.baseSpread * (vnHour >= 4 && vnHour <= 8 ? 2.5 : 1.2), minSlDist = atr * 1.6 + spreadBuf;
@@ -119,10 +113,4 @@ export async function fetchTechIndicators(sym = "XAUUSD", tf = "M15", session = 
   if (slBuy % cfg.roundStep < atr * 0.35) slBuy -= atr * 0.45;
   const rBuy = bMid - slBuy, d = cfg.decimals, isSell = h1.ema10 < h1.ema50 || m15.rsi14 >= 65;
 
-  return {
-    text: `DỮ LIỆU 4 KHUNG (${key} - ${session}): Giá=${spotLive.toFixed(d)} | ATR_M15=${atr.toFixed(d)} | RSI_M5/M15=${m5.rsi14.toFixed(1)}/${m15.rsi14.toFixed(1)} | EMA10/50 M5=${(m5.ema10 + offset).toFixed(d)}/${(m5.ema50 + offset).toFixed(d)}, M15=${(m15.ema10 + offset).toFixed(d)}/${(m15.ema50 + offset).toFixed(d)}, H1=${(h1.ema10 + offset).toFixed(d)}/${(h1.ema50 + offset).toFixed(d)}, H4=${(h4.ema10 + offset).toFixed(d)}/${(h4.ema50 + offset).toFixed(d)}\nBỘ THÔNG SỐ KÈO BÁN (SELL LIMIT) BẮT BUỘC DÙNG NẾU CHỌN BÁN: Entry="${sLow.toFixed(d)} - ${sHigh.toFixed(d)}" | SL="${slSell.toFixed(d)}" | TP1="${(sMid - rSell * 1.2).toFixed(d)}" | TP2="${(sMid - rSell * 2.0).toFixed(d)}" | TP3="${(sMid - rSell * 3.0).toFixed(d)}"\nBỘ THÔNG SỐ KÈO MUA (MUA LIMIT) BẮT BUỘC DÙNG NẾU CHỌN MUA: Entry="${bLow.toFixed(d)} - ${bHigh.toFixed(d)}" | SL="${slBuy.toFixed(d)}" | TP1="${(bMid + rBuy * 1.2).toFixed(d)}" | TP2="${(bMid + rBuy * 2.0).toFixed(d)}" | TP3="${(bMid + rBuy * 3.0).toFixed(d)}"`,
-    fallbackSignal: {
-      action: isSell ? "BÁN LIMIT" : "MUA LIMIT", winRate: 81,
-      entry: isSell ? `${sLow.toFixed(d)} - ${sHigh.toFixed(d)}` : `${bLow.toFixed(d)} - ${bHigh.toFixed(d)}`,
-      sl: isSell ? slSell.toFixed(d) : slBuy.toFixed(d),
-      tp1: isSell ? (sMid - rSell * 1.2).toFixed(d) : (bMid + rBuy * 1.2).toFixed(d),
+  const text = `DỮ LIỆU 4 KHUNG (${key} - ${session}): Giá=${spotLive.toFixed(d)} | ATR_M15=${atr.toFixed(d)} | RSI_M5/M15=${m5.rsi14.toFixed(1)}/${m15.rsi14.toFixed(1)} | EMA10/50 M5=${(m5.ema10 + offset).toFixed(d)}/${(m5.ema50 + offset).toFixed(d)}, M15=${(m15.ema10 + offset).toFixed(d)}/${(m15.ema50 + offset).toFixed(d)}, H1=${(h1.ema10 + offset).toFixed(d)}/${(h1.ema50 + offset).toFixed(d)}, H4=${(h4.ema10 + offset).toFixed(d)}/${(h4.ema50 + offset).toFixed(d)}\nBỘ THÔNG SỐ KÈO BÁN (SELL LIMIT) BẮT BUỘC DÙNG NẾU CHỌN BÁN: Entry="${sLow.toFixed(d)} - ${sHigh.toFixed(d)}" | SL="${slSell.toFixed(d)}" | TP1="${(sMid - rSell * 1.2).toFixed(d)}" | TP2="${(sMid - rSell * 2.0).toFixed(d)}" | TP3="${(sMid - rSell * 3.0).toFixed(d)}"\nBỘ THÔNG SỐ KÈO MUA (MUA LIMIT) BẮT BUỘC DÙNG NẾU CHỌN MUA: Entry="${bLow.toFixed(d)} - ${bHigh.toFixed(d)}" | SL="${slBuy.toFixed(d)}" | TP1="${(bMid + rBuy * 1.2).toFixed(d)}" | TP2="${(bMid + rBuy * 2.0).toFixed(d)}" | TP3="${(bMid + rBuy * 3.0).toFixed(d)}"`;
