@@ -1,15 +1,13 @@
 // src/priceApi.js
-const TD_KEY = import.meta.env.VITE_TWELVE_DATA_KEY || "";
-
 export const SYMBOLS_CONFIG = {
-  "XAUUSD": { td: "XAU/USD", binance: "PAXGUSDT", yahoo: "GC=F", decimals: 2, roundStep: 5.0, baseSpread: 0.35, minBuffer: 2.0 },
-  "BTCUSD": { td: "BTC/USD", binance: "BTCUSDT",  yahoo: "BTC-USD", decimals: 2, roundStep: 100.0, baseSpread: 18.0, minBuffer: 60.0 },
-  "USOIL":  { td: "WTI/USD", binance: "",         yahoo: "CL=F", decimals: 2, roundStep: 1.0, baseSpread: 0.04, minBuffer: 0.15 },
-  "DXY":    { td: "DXY",     binance: "",         yahoo: "DX-Y.NYB", decimals: 3, roundStep: 0.5, baseSpread: 0.02, minBuffer: 0.06 },
-  "EURUSD": { td: "EUR/USD", binance: "EURUSDT",  yahoo: "EURUSD=X", decimals: 5, roundStep: 0.005, baseSpread: 0.00015, minBuffer: 0.0008 },
-  "GBPUSD": { td: "GBP/USD", binance: "",         yahoo: "GBPUSD=X", decimals: 5, roundStep: 0.005, baseSpread: 0.00018, minBuffer: 0.0008 },
-  "USDJPY": { td: "USD/JPY", binance: "",         yahoo: "JPY=X", decimals: 3, roundStep: 0.5, baseSpread: 0.018, minBuffer: 0.08 },
-  "AUDUSD": { td: "AUD/USD", binance: "",         yahoo: "AUDUSD=X", decimals: 5, roundStep: 0.005, baseSpread: 0.00016, minBuffer: 0.0008 }
+  "XAUUSD": { td: "XAU/USD", yahoo: "GC=F", decimals: 2, roundStep: 5.0, baseSpread: 0.35, minBuffer: 2.0 },
+  "BTCUSD": { td: "BTC/USD", yahoo: "BTC-USD", decimals: 2, roundStep: 100.0, baseSpread: 18.0, minBuffer: 60.0 },
+  "USOIL":  { td: "WTI/USD", yahoo: "CL=F", decimals: 2, roundStep: 1.0, baseSpread: 0.04, minBuffer: 0.15 },
+  "DXY":    { td: "DXY",     yahoo: "DX-Y.NYB", decimals: 3, roundStep: 0.5, baseSpread: 0.02, minBuffer: 0.06 },
+  "EURUSD": { td: "EUR/USD", yahoo: "EURUSD=X", decimals: 5, roundStep: 0.005, baseSpread: 0.00015, minBuffer: 0.0008 },
+  "GBPUSD": { td: "GBP/USD", yahoo: "GBPUSD=X", decimals: 5, roundStep: 0.005, baseSpread: 0.00018, minBuffer: 0.0008 },
+  "USDJPY": { td: "USD/JPY", yahoo: "JPY=X", decimals: 3, roundStep: 0.5, baseSpread: 0.018, minBuffer: 0.08 },
+  "AUDUSD": { td: "AUD/USD", yahoo: "AUDUSD=X", decimals: 5, roundStep: 0.005, baseSpread: 0.00016, minBuffer: 0.0008 }
 };
 
 function normSym(raw) {
@@ -25,67 +23,30 @@ function normSym(raw) {
   return "XAUUSD";
 }
 
-async function fetchTimeout(url, ms = 5000) {
-  const ctrl = new AbortController();
-  const id = setTimeout(() => ctrl.abort(), ms);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(id);
-    return res;
-  } catch (e) { clearTimeout(id); throw e; }
-}
-
 export function getSavedOffset(sym = "XAUUSD") {
-  try { return parseFloat(localStorage.getItem("sniper_offset_" + normSym(sym))) || 0; } catch (e) { return 0; }
+  try { return parseFloat(localStorage.getItem("sniper_offset_" + normSym(sym))) || 0; } catch { return 0; }
 }
 
 export function saveOffset(sym = "XAUUSD", val = 0) {
-  try { localStorage.setItem("sniper_offset_" + normSym(sym), String(parseFloat(val) || 0)); } catch (e) {}
+  try { localStorage.setItem("sniper_offset_" + normSym(sym), String(parseFloat(val) || 0)); } catch {}
 }
 
 export function getAutoDailyNewsVN() {
-  const day = new Date().getUTCDay();
-  if (day === 1) return { text: "Đầu tuần Thứ Hai: Thanh khoản Phiên Á mỏng, spread đầu phiên giãn rộng, ưu tiên chờ cấu trúc M15-H1 xác nhận." };
-  if (day === 5) return { text: "Cuối tuần Thứ Sáu: Biến động mạnh phiên Mỹ (tin Non-Farm/PCE), ưu tiên chốt lời sớm trước 23h VN." };
-  return { text: "Theo dõi biến động DXY và lợi suất trái phiếu Mỹ phiên Âu-Mỹ; ưu tiên lệnh Limit tại vùng FVG/EMA." };
+  return { text: "Theo dõi biến động DXY và lợi suất Mỹ; ưu tiên lệnh Limit tại vùng FVG/EMA có SL đặt sau cấu trúc Swing." };
 }
 
 async function fetchCandles(sym, interval = "M15", size = 80) {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key];
-  if (cfg.binance) {
-    try {
-      const bTf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5m" : "15m";
-      const bUrl = ["https:/", "data-api." + "binance.vision", "api", "v3", "klines"].join("/") + "?symbol=" + cfg.binance + "&interval=" + bTf + "&limit=" + size;
-      const res = await fetchTimeout(bUrl, 4000);
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 10) return data.map(k => ({ open: +k.at(1), high: +k.at(2), low: +k.at(3), close: +k.at(4) }));
-    } catch (e) {}
-  }
-  if (TD_KEY) {
-    try {
-      const tf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5min" : "15min";
-      const tdUrl = ["https:/", "api." + "twelvedata.com", "time_series"].join("/") + "?symbol=" + encodeURIComponent(cfg.td) + "&interval=" + tf + "&outputsize=" + size + "&apikey=" + TD_KEY;
-      const res = await fetchTimeout(tdUrl, 5000);
-      const data = await res.json();
-      if (data && Array.isArray(data.values)) return data.values.reverse().map(c => ({ open: +c.open, high: +c.high, low: +c.low, close: +c.close }));
-    } catch (e) {}
-  }
   const yTf = interval === "H4" || interval === "H1" ? "60m" : interval === "M5" ? "5m" : "15m";
-  const yUrl = ["https:/", "query1.finance." + "yahoo.com", "v8", "finance", "chart", encodeURIComponent(cfg.yahoo)].join("/") + "?interval=" + yTf + "&range=" + (yTf === "60m" ? "1mo" : "5d");
-  const proxies = new Array(["https:/", "api." + "codetabs.com", "v1", "proxy"].join("/") + "?quest=" + encodeURIComponent(yUrl), ["https:/", "corsproxy." + "io"].join("/") + "/?" + encodeURIComponent(yUrl));
-  for (let i = 0; i < proxies.length; i++) {
-    try {
-      const res = await fetchTimeout(proxies.at(i), 5500);
-      const json = await res.json();
-      const r = json && json.chart && json.chart.result && json.chart.result.at(0);
-      if (r && r.timestamp) {
-        const q = r.indicators.quote.at(0), ts = r.timestamp, out = new Array();
-        for (let j = 0; j < ts.length; j++) if (q.open.at(j) != null && q.close.at(j) != null) out.push({ open: +q.open.at(j), high: +q.high.at(j), low: +q.low.at(j), close: +q.close.at(j) });
-        if (out.length > 10) return out.slice(-size);
-      }
-    } catch (e) {}
-  }
-  throw new Error("Không tải được dữ liệu nến " + key);
+  const tdTf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5min" : "15min";
+  const range = yTf === "60m" ? "1mo" : "5d";
+
+  const url = `/api/market?symbol=${encodeURIComponent(cfg.yahoo)}&interval=${yTf}&range=${range}&tdSymbol=${encodeURIComponent(cfg.td)}&tdInterval=${tdTf}&size=${size}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Lỗi máy chủ dữ liệu (${res.status}) cho ${key}`);
+  const data = await res.json();
+  if (!data || !Array.isArray(data.candles) || !data.candles.length) throw new Error("Không có dữ liệu nến " + key);
+  return data.candles;
 }
 
 function calcStats(c) {
@@ -110,7 +71,7 @@ function getSwings(c, n = 65) {
 
 export async function fetchLiveMarketPrice(sym = "XAUUSD") {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key], offset = getSavedOffset(key);
-  const c = await fetchCandles(key, "M5", 15);
+  const c = await fetchCandles(key, "M5", 10);
   const last = c.at(-1) ? c.at(-1).close : 0;
   return last ? (last + offset).toFixed(cfg.decimals) : "";
 }
