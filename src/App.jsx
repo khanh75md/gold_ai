@@ -1,3 +1,4 @@
+```javascript
 import { useState, useEffect, useCallback } from 'react';
 import { fetchLiveMarketPrice, fetchTechIndicators, getAutoDailyNewsVN, getSavedOffset, saveOffset } from './priceApi';
 import SniperProUI from './SniperProUI';
@@ -28,7 +29,7 @@ export default function App() {
   const loadPrice = useCallback(async (sym) => {
     try {
       const p = await fetchLiveMarketPrice(sym);
-      setPrice(p);
+      if (p) setPrice(p);
       return p;
     } catch {
       return '';
@@ -64,51 +65,50 @@ export default function App() {
 
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
-                const prompt = [
+      const prompt = [
         `Phân tích Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note}.`,
         tech,
-        'QUY TẮC TÍNH ENTRY & SL THỰC CHIẾN (TUYỆT ĐỐI KHÔNG CỘNG TRỪ SỐ CHẴN MÁY MÓC):',
+        'QUY TẮC TÍNH ENTRY & SL THỰC CHIẾN:',
         '1. Toán học: BUY/MUA thì SL < ENTRY < TP1 < TP2 < TP3; SELL/BÁN thì SL > ENTRY > TP1 > TP2 > TP3.',
-        '2. Vùng ENTRY: Ưu tiên đặt tại vùng FVG (Fair Value Gap) trùng với vùng đệm EMA10 - EMA50 (ghi dạng vùng 2 đầu cách giá hiện tại tối đa 0.8xATR).',
-       '3. Điểm Cắt lỗ (SL) an toàn chống quét râu: Đặt núp phía sau Đáy/Đỉnh SMC, vùng FVG hoặc đường EMA50, đồng thời cộng thêm đệm chống quét râu sau cản (XAUUSD +2.0 giá; BTCUSD +60 giá; Dầu +0.15; Tiền tệ +8 pips; DXY +0.06). Khoảng cách từ Entry đến SL bắt buộc nằm trong khoảng 1.5xATR đến 1.8xATR.',
-        '4. TP1, TP2, TP3 đặt tại các vùng cản kỹ thuật / số tròn tâm lý theo tỷ lệ 1.2R, 2.0R, 3.0R. Cảnh báo GỒNG TP2 hay CHỐT TP1 SỚM theo khung H4.',
+        '2. Vùng ENTRY: Đặt tại vùng FVG trùng với vùng đệm EMA10 - EMA50 (ghi dạng vùng 2 đầu quanh giá hiện tại).',
+        '3. Điểm Cắt lỗ (SL): SỬ DỤNG CHÍNH XÁC MỐC SL CỨNG ĐÃ QUÉT SWING HIGH/LOW Ở TRÊN (tuyệt đối không tự ý rút ngắn SL).',
+        '4. TP1, TP2, TP3 đặt theo tỷ lệ 1.0R, 2.0R, 3.0R so với khoảng cách SL cứng. Cảnh báo GỒNG TP2 hay CHỐT TP1 SỚM theo la bàn H4.',
         'CHỈ TRẢ VỀ ĐÚNG 1 CHUỖI JSON THUẦN TÚY THEO MẪU SAU:',
-        `{"action":"MUA hoặc BÁN hoặc MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá 2 đầu quanh ${cur}","sl":"1 mốc giá SL núp sau cản","tp1":"mốc TP1","tp2":"mốc TP2","tp3":"mốc TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ưu tiên ...","reasons":["${session}: ...","ATR & RSI: ...","Đa khung M5-M15-H1: ...","La bàn H4: GỒNG tới TP2-TP3 hoặc CHỐT TP1 SỚM ..."],"cancel":"Chạm TP1 hoặc sau 30p/60p/3h chưa khớp thì hủy lệnh."}`,
+        `{"action":"MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá 2 đầu quanh ${cur}","sl":"mốc giá SL cứng từ dữ liệu Swing","tp1":"mốc TP1","tp2":"mốc TP2","tp3":"mốc TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ưu tiên ...","reasons":["${session}: ...","Cấu trúc SL Swing: ...","ATR & RSI: ...","La bàn H4: ..."],"cancel":"Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh."}`,
       ].join('\n');
 
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-      const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash'];
+      const models = new Array('gemini-2.5-flash', 'gemini-2.0-flash');
       let out = '';
 
       for (const m of models) {
         const res = await fetch(`https://${host}/v1beta/models/${m}:generateContent?key=${encodeURIComponent(rawKey.trim())}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
+          body: JSON.stringify({
+            contents: new Array({ parts: new Array({ text: prompt }) }),
             generationConfig: {
               temperature: 0.25,
               maxOutputTokens: 800,
               responseMimeType: 'application/json',
             },
           }),
-
         });
         const jsonRes = await res.json();
         if (res.ok) {
-          out = jsonRes.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          out = jsonRes.candidates && jsonRes.candidates.at(0) && jsonRes.candidates.at(0).content.parts.at(0).text || '';
           if (out) break;
         }
       }
       if (!out) throw new Error('Máy chủ AI đang bận, thử lại sau vài giây.');
 
-            let parsed = null;
+      let parsed = null;
       const start = out.indexOf('{');
       if (start !== -1) {
         let depth = 0;
         for (let i = start; i < out.length; i++) {
-          if (out[i] === '{') depth++;
-          else if (out[i] === '}') {
+          if (out.at(i) === '{') depth++;
+          else if (out.at(i) === '}') {
             depth--;
             if (depth === 0) {
               parsed = JSON.parse(out.slice(start, i + 1));
@@ -129,8 +129,8 @@ export default function App() {
         tp3: parsed.tp3 || '---',
         rr: parsed.rr || '1 : 2.0',
         summary: parsed.summary || '',
-        reasons: Array.isArray(parsed.reasons) ? parsed.reasons : [String(parsed.reasons || '')],
-        cancel: parsed.cancel || 'Chạm TP1 hoặc sau 30p/60p/3h chưa khớp thì hủy lệnh.',
+        reasons: Array.isArray(parsed.reasons) ? parsed.reasons : new Array(String(parsed.reasons || '')),
+        cancel: parsed.cancel || 'Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh.',
         time: clock,
       });
 
