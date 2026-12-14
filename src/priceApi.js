@@ -52,40 +52,27 @@ export function getAutoDailyNewsVN() {
 
 async function fetchCandles(sym, interval = "M15", size = 80) {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key];
-
-  // 1. Binance Data Vision (Nhanh 0.2s, không chặn CORS)
   if (cfg.binance) {
     try {
       const bTf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5m" : "15m";
       const bUrl = ["https:/", "data-api." + "binance.vision", "api", "v3", "klines"].join("/") + "?symbol=" + cfg.binance + "&interval=" + bTf + "&limit=" + size;
       const res = await fetchTimeout(bUrl, 4000);
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 10) {
-        return data.map(k => ({ open: +k.at(1), high: +k.at(2), low: +k.at(3), close: +k.at(4) }));
-      }
+      if (Array.isArray(data) && data.length > 10) return data.map(k => ({ open: +k.at(1), high: +k.at(2), low: +k.at(3), close: +k.at(4) }));
     } catch (e) {}
   }
-
-  // 2. Twelve Data (Nếu có Key)
   if (TD_KEY) {
     try {
       const tf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5min" : "15min";
       const tdUrl = ["https:/", "api." + "twelvedata.com", "time_series"].join("/") + "?symbol=" + encodeURIComponent(cfg.td) + "&interval=" + tf + "&outputsize=" + size + "&apikey=" + TD_KEY;
       const res = await fetchTimeout(tdUrl, 5000);
       const data = await res.json();
-      if (data && Array.isArray(data.values)) {
-        return data.values.reverse().map(c => ({ open: +c.open, high: +c.high, low: +c.low, close: +c.close }));
-      }
+      if (data && Array.isArray(data.values)) return data.values.reverse().map(c => ({ open: +c.open, high: +c.high, low: +c.low, close: +c.close }));
     } catch (e) {}
   }
-
-  // 3. Yahoo Finance qua Proxy kép
   const yTf = interval === "H4" || interval === "H1" ? "60m" : interval === "M5" ? "5m" : "15m";
   const yUrl = ["https:/", "query1.finance." + "yahoo.com", "v8", "finance", "chart", encodeURIComponent(cfg.yahoo)].join("/") + "?interval=" + yTf + "&range=" + (yTf === "60m" ? "1mo" : "5d");
-  const proxies = new Array(
-    ["https:/", "api." + "codetabs.com", "v1", "proxy"].join("/") + "?quest=" + encodeURIComponent(yUrl),
-    ["https:/", "corsproxy." + "io"].join("/") + "/?" + encodeURIComponent(yUrl)
-  );
+  const proxies = new Array(["https:/", "api." + "codetabs.com", "v1", "proxy"].join("/") + "?quest=" + encodeURIComponent(yUrl), ["https:/", "corsproxy." + "io"].join("/") + "/?" + encodeURIComponent(yUrl));
   for (let i = 0; i < proxies.length; i++) {
     try {
       const res = await fetchTimeout(proxies.at(i), 5500);
@@ -132,28 +119,23 @@ export async function fetchTechIndicators(sym = "XAUUSD", tf = "M15", session = 
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key], offset = getSavedOffset(key);
   const all = await Promise.all(new Array(fetchCandles(key, "M5", 60), fetchCandles(key, "M15", 80), fetchCandles(key, "H1", 60), fetchCandles(key, "H4", 50)));
   const m5 = calcStats(all.at(0)), m15 = calcStats(all.at(1)), h1 = calcStats(all.at(2)), h4 = calcStats(all.at(3));
-  const cur = m15.price + offset;
-  const swM15 = getSwings(all.at(1), 65), swH1 = getSwings(all.at(2), 48);
-
-  const vnHour = (new Date().getUTCHours() + 7) % 24;
-  const spreadBuf = cfg.baseSpread * (vnHour >= 4 && vnHour <= 8 ? 2.5 : 1.2);
+  const cur = m15.price + offset, swM15 = getSwings(all.at(1), 65), swH1 = getSwings(all.at(2), 48);
+  const vnHour = (new Date().getUTCHours() + 7) % 24, spreadBuf = cfg.baseSpread * (vnHour >= 4 && vnHour <= 8 ? 2.5 : 1.2);
   const minDist = Math.max(m15.atr14 * 1.2, cfg.minBuffer);
 
-  // Tìm Swing High gần nhất phía trên giá làm SL cứng cho lệnh SELL
   const hM15 = swM15.highs.map(p => p + offset).filter(p => p > cur + minDist).sort((a, b) => a - b);
   const hH1 = swH1.highs.map(p => p + offset).filter(p => p > cur + minDist).sort((a, b) => a - b);
   let hardSlSell = hM15.length ? hM15.at(0) + cfg.minBuffer + spreadBuf : hH1.length ? hH1.at(0) + cfg.minBuffer + spreadBuf : cur + Math.max(h1.atr14 * 1.5, cfg.minBuffer * 2);
   if (cfg.roundStep - (hardSlSell % cfg.roundStep) < m15.atr14 * 0.4) hardSlSell += m15.atr14 * 0.45;
 
-  // Tìm Swing Low gần nhất phía dưới giá làm SL cứng cho lệnh BUY
   const lM15 = swM15.lows.map(p => p + offset).filter(p => p < cur - minDist).sort((a, b) => b - a);
   const lH1 = swH1.lows.map(p => p + offset).filter(p => p < cur - minDist).sort((a, b) => b - a);
   let hardSlBuy = lM15.length ? lM15.at(0) - cfg.minBuffer - spreadBuf : lH1.length ? lH1.at(0) - cfg.minBuffer - spreadBuf : cur - Math.max(h1.atr14 * 1.5, cfg.minBuffer * 2);
   if (hardSlBuy % cfg.roundStep < m15.atr14 * 0.4) hardSlBuy -= m15.atr14 * 0.45;
 
   return [
-    `DỮ LIỆU KỸ THUẬT THỰC TẾ (${key} - ${session} - Offset: ${offset}):`,
-    `- Giá hiện tại: ${cur.toFixed(cfg.decimals)} | ATR(14) M15: ${m15.atr14.toFixed(cfg.decimals)} | ATR(14) H1: ${h1.atr14.toFixed(cfg.decimals)} | RSI(14) M15: ${m15.rsi14.toFixed(1)}`,
-    `- Đa khung EMA10/50: M5 (${(m5.ema10 + offset).toFixed(cfg.decimals)}/${(m5.ema50 + offset).toFixed(cfg.decimals)}) | M15 (${(m15.ema10 + offset).toFixed(cfg.decimals)}/${(m15.ema50 + offset).toFixed(cfg.decimals)}) | H1 (${(h1.ema10 + offset).toFixed(cfg.decimals)}/${(h1.ema50 + offset).toFixed(cfg.decimals)}) | La bàn H4 (${(h4.ema10 + offset).toFixed(cfg.decimals)}/${(h4.ema50 + offset).toFixed(cfg.decimals)})`,
-    `- CẤU TRÚC SWING HIGH/LOW & SL CỨNG ĐÃ QUÉT TỰ ĐỘNG:`,
-    `  + Nếu SELL: Đỉnh Swing High gần nhất = ${hM15.length ? hM15.at(0).toFixed(cfg.decimals) : (hH1.length ? hH1.at(0).toFixed(cfg.decimals) : "Chưa có")} -> BẮT BUỘC đặt SL cứng tại ${hardSlSell.toFixed(cfg.decimals)} (đã cộng đệm chống quét râu + spread).`,
+    `DỮ LIỆU KỸ THUẬT (${key} - ${session}): Giá=${cur.toFixed(cfg.decimals)} | ATR_M15=${m15.atr14.toFixed(cfg.decimals)} | ATR_H1=${h1.atr14.toFixed(cfg.decimals)} | RSI_M15=${m15.rsi14.toFixed(1)}`,
+    `EMA10/50: M5(${(m5.ema10 + offset).toFixed(cfg.decimals)}/${(m5.ema50 + offset).toFixed(cfg.decimals)}) M15(${(m15.ema10 + offset).toFixed(cfg.decimals)}/${(m15.ema50 + offset).toFixed(cfg.decimals)}) H1(${(h1.ema10 + offset).toFixed(cfg.decimals)}/${(h1.ema50 + offset).toFixed(cfg.decimals)}) H4(${(h4.ema10 + offset).toFixed(cfg.decimals)}/${(h4.ema50 + offset).toFixed(cfg.decimals)})`,
+    `SL SWING CỨNG: Nếu SELL đặt SL=${hardSlSell.toFixed(cfg.decimals)} (trên đỉnh ${hM15.length ? hM15.at(0).toFixed(cfg.decimals) : "H1"}); Nếu BUY đặt SL=${hardSlBuy.toFixed(cfg.decimals)} (dưới đáy ${lM15.length ? lM15.at(0).toFixed(cfg.decimals) : "H1"}).`
+  ].join("\n");
+}
