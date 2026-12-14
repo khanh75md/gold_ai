@@ -1,231 +1,253 @@
-export function getAutoDailyNewsVN() {
-  const vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
-  const day = vnNow.getDay();
-  const date = vnNow.getDate();
+// src/priceApi.js
+// AI Sniper Pro - Core Market Data & Smart Swing SL/TP Engine
 
-  if (day === 0 || day === 6) return { hasNews: false, text: 'Cuối tuần (Thị trường đóng cửa - Dùng giá đóng cửa T6)', list: [] };
-  if (day === 1) return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
-  if (day === 2 && date >= 10 && date <= 16) return { hasNews: true, text: 'Tin mạnh: CPI Mỹ (19:30)', list: ['CPI Mỹ (19:30)'] };
-  if (day === 3) return { hasNews: true, text: 'Tin hôm nay: Tồn kho Dầu Mỹ (21:30)', list: ['Tồn kho Dầu (21:30)', 'FED (01:00)'] };
-  if (day === 4) return { hasNews: true, text: 'Tin hôm nay: Trợ cấp thất nghiệp Mỹ (19:30)', list: ['Trợ cấp thất nghiệp (19:30)'] };
-  if (day === 5) {
-    if (date <= 7) return { hasNews: true, text: 'Tin cực mạnh: Non-Farm NFP (19:30)', list: ['Non-Farm NFP (19:30)'] };
-    return { hasNews: true, text: 'Tin hôm nay: PMI Mỹ (20:45)', list: ['PMI Mỹ (20:45)'] };
-  }
-  return { hasNews: false, text: 'Không có tin đỏ mạnh hôm nay', list: [] };
-}
+const TWELVE_DATA_KEY = import.meta.env.VITE_TWELVE_DATA_KEY || "";
+const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY || "";
 
-export function getSymbolDecimals(sym) {
-  if (sym.startsWith('EURUSD') || sym.startsWith('GBPUSD')) return 5;
-  if (sym.startsWith('USDJPY')) return 3;
-  return 2;
-}
+// Danh sách 8 mã giao dịch chuẩn hóa
+export const SYMBOLS_CONFIG = {
+  "XAU/USD": { td: "XAU/USD", yahoo: "GC=F", name: "Vàng (XAUUSD)", decimals: 2, pipSize: 0.1, roundStep: 5.0, baseSpread: 0.35 },
+  "BTC/USD": { td: "BTC/USD", yahoo: "BTC-USD", name: "Bitcoin (BTCUSD)", decimals: 2, pipSize: 1.0, roundStep: 100.0, baseSpread: 18.0 },
+  "WTI/USD": { td: "WTI/USD", yahoo: "CL=F", name: "Dầu Thô (USOIL)", decimals: 2, pipSize: 0.01, roundStep: 1.0, baseSpread: 0.04 },
+  "DXY":     { td: "DXY",     yahoo: "DX-Y.NYB", name: "Chỉ số USD (DXY)", decimals: 3, pipSize: 0.01, roundStep: 0.5, baseSpread: 0.02 },
+  "EUR/USD": { td: "EUR/USD", yahoo: "EURUSD=X", name: "EUR/USD", decimals: 5, pipSize: 0.0001, roundStep: 0.005, baseSpread: 0.00015 },
+  "GBP/USD": { td: "GBP/USD", yahoo: "GBPUSD=X", name: "GBP/USD", decimals: 5, pipSize: 0.0001, roundStep: 0.005, baseSpread: 0.00018 },
+  "USD/JPY": { td: "USD/JPY", yahoo: "JPY=X", name: "USD/JPY", decimals: 3, pipSize: 0.01, roundStep: 0.5, baseSpread: 0.018 },
+  "AUD/USD": { td: "AUD/USD", yahoo: "AUDUSD=X", name: "AUD/USD", decimals: 5, pipSize: 0.0001, roundStep: 0.005, baseSpread: 0.00016 }
+};
 
-export function getSavedOffset(sym) {
-  try { return Number(localStorage.getItem(`xm_off_${sym}`)) || 0; } catch { return 0; }
-}
-
-export function saveOffset(sym, val) {
-  try { localStorage.setItem(`xm_off_${sym}`, String(val)); } catch {}
-}
-
-function getCfg(sym) {
-  if (sym.startsWith('XAUUSD')) return { td: 'XAU/USD', yahoo: 'XAUUSD=X', dec: 2, sq: 'XAU/USD' };
-  if (sym.startsWith('BTCUSD')) return { td: 'BTC/USD', yahoo: 'BTC-USD', dec: 2, sq: null };
-  if (sym.startsWith('USOil')) return { td: null, yahoo: 'CL=F', dec: 2, sq: null };
-  if (sym.startsWith('UKOil')) return { td: null, yahoo: 'BZ=F', dec: 2, sq: null };
-  if (sym.startsWith('DXY')) return { td: null, yahoo: 'DX-Y.NYB', dec: 2, sq: null };
-  if (sym.startsWith('EURUSD')) return { td: 'EUR/USD', yahoo: 'EURUSD=X', dec: 5, sq: 'EUR/USD' };
-  if (sym.startsWith('GBPUSD')) return { td: 'GBP/USD', yahoo: 'GBPUSD=X', dec: 5, sq: 'GBP/USD' };
-  return { td: 'USD/JPY', yahoo: 'USDJPY=X', dec: 3, sq: 'USD/JPY' };
-}
-
-export async function fetchLiveMarketPrice(sym) {
-  const cfg = getCfg(sym);
-  const off = getSavedOffset(sym);
-  const tdKey = import.meta.env.VITE_TWELVE_API_KEY;
-  const proto = 'https://';
-  let raw = null;
-
-  // 1. Swissquote Bid trực tiếp
-  if (cfg.sq) {
+// 1. Lấy dữ liệu nến từ Twelve Data (Ưu tiên) hoặc Yahoo Finance (Dự phòng)
+async function fetchCandles(symbolKey, interval = "15min", outputsize = 100) {
+  const cfg = SYMBOLS_CONFIG[symbolKey] || SYMBOLS_CONFIG["XAU/USD"];
+  
+  if (TWELVE_DATA_KEY) {
     try {
-      const sqHost = ['forex-data-feed', 'swissquote', 'com'].join('.');
-      const r = await fetch(`${proto}${sqHost}/public-quotes/bboquotes/instrument/${cfg.sq}`, { cache: 'no-store' });
-      const d = await r.json();
-      const profiles = d?.[0]?.spreadProfilePrices || [];
-      const p = profiles.find((i) => i.spreadProfile === 'standard') || profiles[0];
-      if (p?.bid) raw = Number(p.bid);
-    } catch {}
-  }
-
-  // 2. Twelve Data API
-  if (raw === null && tdKey && cfg.td) {
-    try {
-      const tdHost = ['api', 'twelvedata', 'com'].join('.');
-      const r = await fetch(`${proto}${tdHost}/price?symbol=${encodeURIComponent(cfg.td)}&apikey=${encodeURIComponent(tdKey.trim())}`, { cache: 'no-store' });
-      const d = await r.json();
-      if (d?.price && !d?.code) raw = Number(d.price);
-    } catch {}
-  }
-
-  // 3. Server Vercel (/api/price)
-  if (raw === null && cfg.yahoo) {
-    try {
-      const r = await fetch(`/api/price?ticker=${encodeURIComponent(cfg.yahoo)}`, { cache: 'no-store' });
-      const d = await r.json();
-      if (d?.price) raw = Number(d.price);
-    } catch {}
-  }
-
-  // 4. Dự phòng cuối tuần: Lấy giá đóng cửa cây nến cuối cùng từ /api/candles
-  if (raw === null && cfg.yahoo) {
-    try {
-      const r = await fetch(`/api/candles?ticker=${encodeURIComponent(cfg.yahoo)}&interval=15m`, { cache: 'no-store' });
-      const d = await r.json();
-      const list = d?.candles;
-      if (list && list.length > 0) {
-        raw = Number(list[list.length - 1].c);
+      const tdInterval = interval === "H1" ? "1h" : interval === "H4" ? "4h" : interval === "M5" ? "5min" : "15min";
+      const url = `https://twelvedata.com{encodeURIComponent(cfg.td)}&interval=${tdInterval}&outputsize=${outputsize}&apikey=${TWELVE_DATA_KEY}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      
+      if (data && Array.isArray(data.values)) {
+        // Đảo ngược để nến cũ nhất ở đầu mảng, nến mới nhất ở cuối mảng
+        return data.values.reverse().map(c => ({
+          datetime: c.datetime,
+          open: parseFloat(c.open),
+          high: parseFloat(c.high),
+          low: parseFloat(c.low),
+          close: parseFloat(c.close)
+        }));
       }
-    } catch {}
+    } catch (err) {
+      console.warn("Twelve Data fallback to Yahoo:", err);
+    }
   }
 
-  if (raw === null || isNaN(raw)) throw new Error('Lỗi giá');
-  return (raw + off).toFixed(cfg.dec);
-}
-
-function calcEMA(closes, period) {
-  if (closes.length < period) return closes[closes.length - 1];
-  const k = 2 / (period + 1);
-  let ema = closes.slice(0, period).reduce((a, b) => a + b, 0) / period;
-  for (let i = period; i < closes.length; i++) {
-    ema = closes[i] * k + ema * (1 - k);
-  }
-  return ema;
-}
-
-async function analyzeSingleTf(yahooTicker, interval, off, dec) {
-  const u = `/api/candles?ticker=${encodeURIComponent(yahooTicker)}&interval=${interval}`;
-  const d = await (await fetch(u, { cache: 'no-store' })).json();
-  if (!d?.candles || d.candles.length < 50) return null;
-
-  const candles = d.candles.map((c) => ({
-    o: Number(c.o) + off, h: Number(c.h) + off,
-    l: Number(c.l) + off, c: Number(c.c) + off, v: Number(c.v) || 1,
-  }));
-
-  const closes = candles.map((x) => x.c);
-  const lastPrice = closes[closes.length - 1];
-  const ema10 = calcEMA(closes, 10);
-  const ema50 = calcEMA(closes, 50);
-
-  let trend = 'SIDEWAY';
-  if (lastPrice > ema10 && ema10 > ema50) trend = 'TĂNG MẠNH';
-  else if (lastPrice < ema10 && ema10 < ema50) trend = 'GIẢM MẠNH';
-  else if (lastPrice > ema50) trend = 'TĂNG (Hồi nhẹ)';
-  else if (lastPrice < ema50) trend = 'GIẢM (Hồi nhẹ)';
-
-  return { candles, lastPrice, ema10: ema10.toFixed(dec), ema50: ema50.toFixed(dec), trend };
-}
-
-export async function fetchTechIndicators(sym, tf, session) {
-  const cfg = getCfg(sym);
-  const off = getSavedOffset(sym);
-
-  let ob = 70; let os = 30;
-  if (session === 'Phiên Á') { ob = 65; os = 35; }
-  else if (session === 'Giao phiên Âu-Mỹ' || session === 'Phiên Mỹ') { ob = 78; os = 22; }
-
+  // Dự phòng qua Yahoo Finance proxy công khai
   try {
-    const [m5Data, m15Data, h1Data, h4Data] = await Promise.all([
-      analyzeSingleTf(cfg.yahoo, '5m', off, cfg.dec),
-      analyzeSingleTf(cfg.yahoo, '15m', off, cfg.dec),
-      analyzeSingleTf(cfg.yahoo, '1h', off, cfg.dec),
-      analyzeSingleTf(cfg.yahoo, '4h', off, cfg.dec),
-    ]);
-
-    const mainMap = { M5: m5Data, M15: m15Data, H1: h1Data, H4: h4Data };
-    const mainData = mainMap[tf] || m15Data || h1Data;
-    if (!mainData) return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
-
-    const candles = mainData.candles;
-    let avgGain = 0; let avgLoss = 0; let avgTr = 0;
-    const startIdx = candles.length - 14;
-    for (let i = startIdx; i < candles.length; i++) {
-      const diff = candles[i].c - candles[i - 1].c;
-      if (diff >= 0) avgGain += diff; else avgLoss -= diff;
-      const tr = Math.max(
-        candles[i].h - candles[i].l,
-        Math.abs(candles[i].h - candles[i - 1].c),
-        Math.abs(candles[i].l - candles[i - 1].c)
-      );
-      avgTr += tr;
-    }
-    const rsi = (100 - 100 / (1 + (avgLoss === 0 ? 100 : avgGain / avgLoss))).toFixed(1);
-            let rawAtr = avgTr / 14;
-    if (sym.startsWith('XAUUSD')) {
-      const minGold = { M5: 3.0, M15: 5.0, H1: 8.5, H4: 15.0 }[tf] || 5.0;
-      rawAtr = Math.max(rawAtr, minGold);
-    } else if (sym.startsWith('BTCUSD')) {
-      const minBtc = { M5: 100, M15: 160, H1: 320, H4: 600 }[tf] || 160;
-      rawAtr = Math.max(rawAtr, minBtc);
-    } else if (sym.startsWith('USOil') || sym.startsWith('UKOil')) {
-      const minOil = { M5: 0.25, M15: 0.38, H1: 0.65, H4: 1.20 }[tf] || 0.38;
-      rawAtr = Math.max(rawAtr, minOil);
-    } else if (sym.startsWith('USDJPY')) {
-      const minJpy = { M5: 0.12, M15: 0.20, H1: 0.38, H4: 0.70 }[tf] || 0.20;
-      rawAtr = Math.max(rawAtr, minJpy);
-    } else if (sym.startsWith('DXY')) {
-      const minDxy = { M5: 0.10, M15: 0.18, H1: 0.30, H4: 0.55 }[tf] || 0.18;
-      rawAtr = Math.max(rawAtr, minDxy);
-    } else {
-      const minFx = { M5: 0.0012, M15: 0.0020, H1: 0.0038, H4: 0.0070 }[tf] || 0.0020;
-      rawAtr = Math.max(rawAtr, minFx);
-    }
-    const atr = rawAtr.toFixed(cfg.dec);
-
-
-
-    const ha = [];
-    for (let i = 0; i < candles.length; i++) {
-      const cur = candles[i];
-      const c = (cur.o + cur.h + cur.l + cur.c) / 4;
-      const o = i === 0 ? (cur.o + cur.c) / 2 : (ha[i - 1].o + ha[i - 1].c) / 2;
-      ha.push({ o, c, bull: c >= o });
-    }
-    const last3 = ha.slice(-3);
-    const haColors = last3.map((x) => (x.bull ? 'XANH' : 'ĐỎ')).join(' -> ');
-
-    const r20 = candles.slice(-20);
-    const high20 = Math.max(...r20.map((x) => x.h)).toFixed(cfg.dec);
-    const low20 = Math.min(...r20.map((x) => x.l)).toFixed(cfg.dec);
+    const yInterval = interval === "H1" || interval === "H4" ? "60m" : interval === "M5" ? "5m" : "15m";
+    const range = interval === "H1" || interval === "H4" ? "1mo" : "5d";
+    const yahooUrl = `https://yahoo.com{encodeURIComponent(cfg.yahoo)}?interval=${yInterval}&range=${range}`;
+    const proxyUrl = `https://allorigins.win{encodeURIComponent(yahooUrl)}`;
     
-    let fvgInfo = 'Không có FVG rõ gần giá';
-    for (let i = candles.length - 2; i >= candles.length - 15; i--) {
-      const c1 = candles[i - 2];
-      const c3 = candles[i];
-      if (!c1 || !c3) continue;
-      if (c3.l > c1.h) {
-        fvgInfo = `Bullish FVG (Hỗ trợ mua): ${c1.h.toFixed(cfg.dec)} - ${c3.l.toFixed(cfg.dec)}`;
-        break;
-      }
-      if (c3.h < c1.l) {
-        fvgInfo = `Bearish FVG (Kháng cự bán): ${c3.h.toFixed(cfg.dec)} - ${c1.l.toFixed(cfg.dec)}`;
-        break;
+    const res = await fetch(proxyUrl);
+    const json = await res.json();
+    const result = json.chart.result[0];
+    const quotes = result.indicators.quote[0];
+    const timestamps = result.timestamp;
+
+    const candles = [];
+    for (let i = 0; i < timestamps.length; i++) {
+      if (quotes.open[i] !== null && quotes.high[i] !== null && quotes.low[i] !== null && quotes.close[i] !== null) {
+        candles.push({
+          datetime: new Date(timestamps[i] * 1000).toISOString(),
+          open: quotes.open[i],
+          high: quotes.high[i],
+          low: quotes.low[i],
+          close: quotes.close[i]
+        });
       }
     }
-
-    const m5Info = m5Data ? `M5 [${m5Data.trend}, EMA10:${m5Data.ema10}/50:${m5Data.ema50}]` : 'M5 [N/A]';
-    const m15Info = m15Data ? `M15 [${m15Data.trend}, EMA10:${m15Data.ema10}/50:${m15Data.ema50}]` : 'M15 [N/A]';
-    const h1Info = h1Data ? `H1 [${h1Data.trend}, EMA10:${h1Data.ema10}/50:${h1Data.ema50}]` : 'H1 [N/A]';
-    const h4Info = h4Data ? `H4 [${h4Data.trend} | Cản EMA10=${h4Data.ema10}, EMA50=${h4Data.ema50}]` : 'H4 [N/A]';
-
-    return [
-            `Khung ${tf}: EMA10=${mainData.ema10}, EMA50=${mainData.ema50} | ATR(14)=${atr} | RSI(14)=${rsi} (${os}-${ob}) | HA=${haColors} | SMC: ${low20}-${high20} | ${fvgInfo}`,
-      `3 khung vào lệnh: ${m5Info} | ${m15Info} | ${h1Info}`,
-      `Khung H4 cảnh báo TP: ${h4Info}`,
-    ].join('\n');
-  } catch {
-    return `Ngưỡng RSI ${session}: Quá mua >=${ob}, Quá bán <=${os}.`;
+    return candles.slice(-outputsize);
+  } catch (err) {
+    throw new Error(`Không thể tải dữ liệu nến cho ${symbolKey}: ${err.message}`);
   }
 }
+
+// 2. Tính toán các chỉ báo kỹ thuật cốt lõi (EMA, RSI, ATR)
+function calculateIndicators(candles) {
+  const closes = candles.map(c => c.close);
+  
+  const calcEMA = (data, period) => {
+    const k = 2 / (period + 1);
+    let ema = data[0];
+    for (let i = 1; i < data.length; i++) {
+      ema = data[i] * k + ema * (1 - k);
+    }
+    return ema;
+  };
+
+  // Tính ATR(14) chuẩn Wilder
+  let trSum = 0;
+  for (let i = 1; i < candles.length; i++) {
+    const tr = Math.max(
+      candles[i].high - candles[i].low,
+      Math.abs(candles[i].high - candles[i - 1].close),
+      Math.abs(candles[i].low - candles[i - 1].close)
+    );
+    if (i <= 14) trSum += tr;
+    else trSum = (trSum * 13 + tr) / 14;
+  }
+  const atr14 = trSum / Math.min(14, candles.length - 1);
+
+  // Tính RSI(14)
+  let gains = 0, losses = 0;
+  const startIdx = Math.max(1, closes.length - 14);
+  for (let i = startIdx; i < closes.length; i++) {
+    const diff = closes[i] - closes[i - 1];
+    if (diff >= 0) gains += diff;
+    else losses -= diff;
+  }
+  const rs = losses === 0 ? 100 : gains / losses;
+  const rsi14 = 100 - 100 / (1 + rs);
+
+  return {
+    ema10: calcEMA(closes, 10),
+    ema50: calcEMA(closes, 50),
+    atr14,
+    rsi14,
+    currentPrice: closes[closes.length - 1]
+  };
+}
+
+// 3. THUẬT TOÁN QUÉT SWING HIGH / LOW CẤU TRÚC (FRACTAL 5 NẾN)
+function detectSwingPoints(candles, lookback = 60) {
+  const slice = candles.slice(-lookback);
+  const swingHighs = [];
+  const swingLows = [];
+
+  // Quét đỉnh/đáy Fractal chuẩn SMC (2 nến trái & 2 nến phải thấp/cao hơn)
+  for (let i = 2; i < slice.length - 2; i++) {
+    const isSwingHigh =
+      slice[i].high > slice[i - 1].high &&
+      slice[i].high > slice[i - 2].high &&
+      slice[i].high >= slice[i + 1].high &&
+      slice[i].high >= slice[i + 2].high;
+
+    const isSwingLow =
+      slice[i].low < slice[i - 1].low &&
+      slice[i].low < slice[i - 2].low &&
+      slice[i].low <= slice[i + 1].low &&
+      slice[i].low <= slice[i + 2].low;
+
+    if (isSwingHigh) swingHighs.push({ price: slice[i].high, index: i, time: slice[i].datetime });
+    if (isSwingLow) swingLows.push({ price: slice[i].low, index: i, time: slice[i].datetime });
+  }
+
+  return { swingHighs, swingLows };
+}
+
+// 4. Kiểm tra khung giờ giao phiên / sáng thứ Hai (Spread giãn rộng)
+function getSpreadMultiplier() {
+  const now = new Date();
+  const vnHour = (now.getUTCHours() + 7) % 24;
+  const dayOfWeek = now.getUTCDay(); // 1 = Thứ Hai
+
+  // Sáng thứ Hai hoặc giao phiên Mỹ -> Á (04:00 - 08:30 sáng VN)
+  if ((dayOfWeek === 1 && vnHour < 9) || (vnHour >= 4 && vnHour <= 8)) {
+    return 2.5; // Nhân 2.5 lần đệm spread chống giãn
+  }
+  return 1.2;
+}
+
+// 5. TÍNH TOÁN SL CỨNG THEO SWING STRUCTURE + BỘ LỌC SỐ TRÒN
+function calculateStructuralSL({
+  direction, // "BUY" hoặc "SELL"
+  entryPrice,
+  candlesM15,
+  candlesH1,
+  atrM15,
+  atrH1,
+  symbolKey
+}) {
+  const cfg = SYMBOLS_CONFIG[symbolKey] || SYMBOLS_CONFIG["XAU/USD"];
+  const spreadBuffer = cfg.baseSpread * getSpreadMultiplier();
+  
+  const m15Swings = detectSwingPoints(candlesM15, 65);
+  const h1Swings = detectSwingPoints(candlesH1, 48);
+
+  let rawSL = 0;
+  let structureReason = "";
+
+  if (direction === "SELL") {
+    // Tìm các đỉnh Swing High nằm phía trên Entry tối thiểu 0.8 * ATR M15
+    const minDistance = Math.max(atrM15 * 0.8, cfg.baseSpread * 3);
+    const validM15Highs = m15Swings.swingHighs
+      .filter(s => s.price > entryPrice + minDistance)
+      .sort((a, b) => a.price - b.price);
+
+    const validH1Highs = h1Swings.swingHighs
+      .filter(s => s.price > entryPrice + minDistance)
+      .sort((a, b) => a.price - b.price);
+
+    if (validM15Highs.length > 0) {
+      // Neo SL trên đỉnh cấu trúc M15 gần nhất + đệm 0.35 ATR + Spread
+      rawSL = validM15Highs[0].price + atrM15 * 0.35 + spreadBuffer;
+      structureReason = `Neo trên đỉnh Swing High M15 (${validM15Highs[0].price.toFixed(cfg.decimals)})`;
+    } else if (validH1Highs.length > 0) {
+      rawSL = validH1Highs[0].price + atrH1 * 0.25 + spreadBuffer;
+      structureReason = `Neo trên đỉnh cấu trúc H1 (${validH1Highs[0].price.toFixed(cfg.decimals)})`;
+    } else {
+      // Fallback nếu giá đang phá đỉnh lịch sử: dùng 1.5x ATR H1
+      rawSL = entryPrice + atrH1 * 1.5 + spreadBuffer;
+      structureReason = `Mở rộng 1.5x ATR H1 (phá đỉnh cấu trúc)`;
+    }
+
+    // Bộ lọc tránh số tròn tâm lý (tránh đặt SL ngay dưới mốc .00 hoặc .50)
+    const remainder = rawSL % cfg.roundStep;
+    if (cfg.roundStep - remainder < atrM15 * 0.4) {
+      rawSL += atrM15 * 0.45; // Đẩy vượt qua hẳn mốc số tròn
+    }
+
+  } else {
+    // Lệnh BUY: Tìm đáy Swing Low nằm phía dưới Entry
+    const minDistance = Math.max(atrM15 * 0.8, cfg.baseSpread * 3);
+    const validM15Lows = m15Swings.swingLows
+      .filter(s => s.price < entryPrice - minDistance)
+      .sort((a, b) => b.price - a.price);
+
+    const validH1Lows = h1Swings.swingLows
+      .filter(s => s.price < entryPrice - minDistance)
+      .sort((a, b) => b.price - a.price);
+
+    if (validM15Lows.length > 0) {
+      rawSL = validM15Lows[0].price - atrM15 * 0.35 - spreadBuffer;
+      structureReason = `Neo dưới đáy Swing Low M15 (${validM15Lows[0].price.toFixed(cfg.decimals)})`;
+    } else if (validH1Lows.length > 0) {
+      rawSL = validH1Lows[0].price - atrH1 * 0.25 - spreadBuffer;
+      structureReason = `Neo dưới đáy cấu trúc H1 (${validH1Lows[0].price.toFixed(cfg.decimals)})`;
+    } else {
+      rawSL = entryPrice - atrH1 * 1.5 - spreadBuffer;
+      structureReason = `Mở rộng 1.5x ATR H1 (phá đáy cấu trúc)`;
+    }
+
+    // Bộ lọc tránh số tròn tâm lý phía dưới
+    const remainder = rawSL % cfg.roundStep;
+    if (remainder < atrM15 * 0.4) {
+      rawSL -= atrM15 * 0.45;
+    }
+  }
+
+  return {
+    slPrice: Number(rawSL.toFixed(cfg.decimals)),
+    structureReason,
+    spreadBufferApplied: Number(spreadBuffer.toFixed(cfg.decimals))
+  };
+}
+
+// 6. HÀM CHÍNH GỌI TỪ APP.JSX ĐỂ PHÂN TÍCH ĐA KHUNG & XUẤT KÈO SNIPER
+export async function analyzeMarketSniper(symbolKey = "XAU/USD", timeframe = "M15", brokerOffset = 0) {
+  const cfg = SYMBOLS_CONFIG[symbolKey] || SYMBOLS_CONFIG["XAU/USD"];
+
+  // Tải đồng thời nến M15 và H1 để lấy cấu trúc đa khung
+  const [candlesM15, candlesH1] = await Promise.all([
+    fetchCandles(symbolKey, "M15", 80),
