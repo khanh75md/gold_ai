@@ -1,4 +1,3 @@
-```javascript
 import { useState, useEffect, useCallback } from 'react';
 import { fetchLiveMarketPrice, fetchTechIndicators, getAutoDailyNewsVN, getSavedOffset, saveOffset } from './priceApi';
 import SniperProUI from './SniperProUI';
@@ -31,17 +30,17 @@ export default function App() {
       const p = await fetchLiveMarketPrice(sym);
       if (p) setPrice(p);
       return p;
-    } catch {
+    } catch (e) {
       return '';
     }
-  }, []);
+  }, new Array());
 
   useEffect(() => {
     setSession(getSessionVN());
     setNote(getAutoDailyNewsVN().text);
     setOffset(getSavedOffset(symbol));
     loadPrice(symbol);
-  }, [symbol, loadPrice]);
+  }, new Array(symbol, loadPrice));
 
   const onOffsetInput = (val) => {
     const num = Number(val);
@@ -59,25 +58,19 @@ export default function App() {
     setError('');
 
     try {
-      const freshPrice = await loadPrice(symbol);
-      const cur = freshPrice || price;
+      const cur = (await loadPrice(symbol)) || price;
       if (!cur) throw new Error('Chưa lấy được giá trực tiếp từ sàn.');
-
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
-      const prompt = [
-        `Phân tích Sniper MT5 XM. Mã: ${symbol} | Giá hiện tại: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note}.`,
-        tech,
-        'QUY TẮC TÍNH ENTRY & SL THỰC CHIẾN:',
-        '1. Toán học: BUY/MUA thì SL < ENTRY < TP1 < TP2 < TP3; SELL/BÁN thì SL > ENTRY > TP1 > TP2 > TP3.',
-        '2. Vùng ENTRY: Đặt tại vùng FVG trùng với vùng đệm EMA10 - EMA50 (ghi dạng vùng 2 đầu quanh giá hiện tại).',
-        '3. Điểm Cắt lỗ (SL): SỬ DỤNG CHÍNH XÁC MỐC SL CỨNG ĐÃ QUÉT SWING HIGH/LOW Ở TRÊN (tuyệt đối không tự ý rút ngắn SL).',
-        '4. TP1, TP2, TP3 đặt theo tỷ lệ 1.0R, 2.0R, 3.0R so với khoảng cách SL cứng. Cảnh báo GỒNG TP2 hay CHỐT TP1 SỚM theo la bàn H4.',
-        'CHỈ TRẢ VỀ ĐÚNG 1 CHUỖI JSON THUẦN TÚY THEO MẪU SAU:',
-        `{"action":"MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá 2 đầu quanh ${cur}","sl":"mốc giá SL cứng từ dữ liệu Swing","tp1":"mốc TP1","tp2":"mốc TP2","tp3":"mốc TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ưu tiên ...","reasons":["${session}: ...","Cấu trúc SL Swing: ...","ATR & RSI: ...","La bàn H4: ..."],"cancel":"Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh."}`,
-      ].join('\n');
 
-      const host = ['generativelanguage', 'googleapis', 'com'].join('.');
+      const prompt = new Array(
+        `Phân tích Sniper MT5 XM. Mã: ${symbol} | Giá: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note}.`,
+        tech,
+        'QUY TẮC: 1. BUY thì SL < ENTRY < TP1 < TP2 < TP3; SELL thì SL > ENTRY > TP1 > TP2 > TP3. 2. ENTRY quanh vùng FVG/EMA10-50. 3. SL bắt buộc dùng đúng mốc SL SWING CỨNG đã quét ở trên. 4. TP1=1.2R, TP2=2.0R, TP3=3.0R.',
+        `CHỈ TRẢ VỀ JSON: {"action":"MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá quanh ${cur}","sl":"mốc SL cứng","tp1":"mốc TP1","tp2":"mốc TP2","tp3":"mốc TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ...","reasons":["${session}: ...","Cấu trúc SL Swing: ...","ATR & RSI: ...","La bàn H4: ..."],"cancel":"Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh."}`
+      ).join('\n');
+
+      const host = new Array('generativelanguage', 'googleapis', 'com').join('.');
       const models = new Array('gemini-2.5-flash', 'gemini-2.0-flash');
       let out = '';
 
@@ -87,12 +80,8 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: new Array({ parts: new Array({ text: prompt }) }),
-            generationConfig: {
-              temperature: 0.25,
-              maxOutputTokens: 800,
-              responseMimeType: 'application/json',
-            },
-          }),
+            generationConfig: { temperature: 0.25, maxOutputTokens: 800, responseMimeType: 'application/json' }
+          })
         });
         const jsonRes = await res.json();
         if (res.ok) {
@@ -102,23 +91,7 @@ export default function App() {
       }
       if (!out) throw new Error('Máy chủ AI đang bận, thử lại sau vài giây.');
 
-      let parsed = null;
-      const start = out.indexOf('{');
-      if (start !== -1) {
-        let depth = 0;
-        for (let i = start; i < out.length; i++) {
-          if (out.at(i) === '{') depth++;
-          else if (out.at(i) === '}') {
-            depth--;
-            if (depth === 0) {
-              parsed = JSON.parse(out.slice(start, i + 1));
-              break;
-            }
-          }
-        }
-      }
-      if (!parsed) throw new Error('Dữ liệu AI chưa đúng định dạng, vui lòng bấm quét lại.');
-
+      const parsed = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
       setData({
         action: parsed.action || 'CHỜ TÍN HIỆU',
         winRate: Number(parsed.winRate) || 75,
@@ -131,9 +104,8 @@ export default function App() {
         summary: parsed.summary || '',
         reasons: Array.isArray(parsed.reasons) ? parsed.reasons : new Array(String(parsed.reasons || '')),
         cancel: parsed.cancel || 'Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh.',
-        time: clock,
+        time: clock
       });
-
     } catch (e) {
       setError(`Lỗi: ${e?.message || String(e)}`);
     } finally {
