@@ -1,14 +1,14 @@
 const TD_KEY = import.meta.env.VITE_TWELVE_DATA_KEY || "";
 
 export const SYMBOLS_CONFIG = {
-  "XAUUSD": { td: "XAU/USD", kraken: "PAXGUSD", decimals: 2, roundStep: 5.0, baseSpread: 0.35, minAtr: 2.80 },
-  "BTCUSD": { td: "BTC/USD", kraken: "XBTUSD",  decimals: 2, roundStep: 100.0, baseSpread: 18.0, minAtr: 180.0 },
-  "USOIL":  { td: "WTI/USD", kraken: "",        decimals: 2, roundStep: 1.0, baseSpread: 0.04, minAtr: 0.28 },
-  "DXY":    { td: "DXY",     kraken: "",        decimals: 3, roundStep: 0.5, baseSpread: 0.02, minAtr: 0.08 },
-  "EURUSD": { td: "EUR/USD", kraken: "EURUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00015, minAtr: 0.0008 },
-  "GBPUSD": { td: "GBP/USD", kraken: "GBPUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00018, minAtr: 0.0010 },
-  "USDJPY": { td: "USD/JPY", kraken: "USDJPY",  decimals: 3, roundStep: 0.5, baseSpread: 0.018, minAtr: 0.12 },
-  "AUDUSD": { td: "AUD/USD", kraken: "AUDUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00016, minAtr: 0.0007 }
+  "XAUUSD": { td: "XAU/USD", binance: "PAXGUSDT", kraken: "PAXGUSD", decimals: 2, roundStep: 5.0, baseSpread: 0.35, minAtr: 2.80 },
+  "BTCUSD": { td: "BTC/USD", binance: "BTCUSDT",  kraken: "XBTUSD",  decimals: 2, roundStep: 100.0, baseSpread: 18.0, minAtr: 180.0 },
+  "USOIL":  { td: "WTI/USD", binance: "",         kraken: "",        decimals: 2, roundStep: 1.0, baseSpread: 0.04, minAtr: 0.28 },
+  "DXY":    { td: "DXY",     binance: "",         kraken: "",        decimals: 3, roundStep: 0.5, baseSpread: 0.02, minAtr: 0.08 },
+  "EURUSD": { td: "EUR/USD", binance: "EURUSDT",  kraken: "EURUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00015, minAtr: 0.0008 },
+  "GBPUSD": { td: "GBP/USD", binance: "",         kraken: "GBPUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00018, minAtr: 0.0010 },
+  "USDJPY": { td: "USD/JPY", binance: "",         kraken: "USDJPY",  decimals: 3, roundStep: 0.5, baseSpread: 0.018, minAtr: 0.12 },
+  "AUDUSD": { td: "AUD/USD", binance: "",         kraken: "AUDUSD",  decimals: 5, roundStep: 0.005, baseSpread: 0.00016, minAtr: 0.0007 }
 };
 
 function normSym(raw) {
@@ -51,16 +51,25 @@ function buildUrl(sub, domain, path) {
 }
 
 async function fetchSpot(key) {
-  if (key === "XAUUSD") {
-    const r = await fetchFast(buildUrl("api", "gold-api.com", "/price/XAU"), 2500);
-    const d = await r.json();
-    if (d && d.price) return Number(d.price);
+  const cfg = SYMBOLS_CONFIG[key];
+  // 1. Ưu tiên Binance Spot Ticker (bám sát giá Spot MT5 từng giây)
+  if (cfg && cfg.binance) {
+    try {
+      const r = await fetchFast(buildUrl("api", "binance.com", "/api/v3/ticker/price?symbol=" + cfg.binance), 2000);
+      const d = await r.json();
+      if (d && d.price) return Number(d.price);
+    } catch {}
   }
-  if (key === "BTCUSD") {
-    const r = await fetchFast(buildUrl("api", "coinbase.com", "/v2/prices/BTC-USD/spot"), 2500);
-    const d = await r.json();
-    if (d && d.data && d.data.amount) return Number(d.data.amount);
+  // 2. Coinbase Spot dự phòng cho Vàng (PAXG-USD) & BTC
+  if (key === "XAUUSD" || key === "BTCUSD") {
+    try {
+      const pair = key === "XAUUSD" ? "PAXG-USD" : "BTC-USD";
+      const r = await fetchFast(buildUrl("api", "coinbase.com", "/v2/prices/" + pair + "/spot"), 2000);
+      const d = await r.json();
+      if (d && d.data && d.data.amount) return Number(d.data.amount);
+    } catch {}
   }
+  // 3. Tỷ giá Ngoại hối & DXY chuẩn quốc tế
   const rFx = await fetchFast(buildUrl("open", "er-api.com", "/v6/latest/USD"), 2500);
   const dFx = await rFx.json();
   if (dFx && dFx.rates) {
@@ -75,10 +84,18 @@ async function fetchSpot(key) {
 
 async function fetchCandles(sym, interval = "M15", size = 70, fallbackSpot = 0) {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key];
+  if (cfg.binance) {
+    try {
+      const bTf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5m" : "15m";
+      const res = await fetchFast(buildUrl("api", "binance.com", "/api/v3/klines?symbol=" + cfg.binance + "&interval=" + bTf + "&limit=" + size), 2200);
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 10) return data.map(k => ({ open: +k[1], high: +k[2], low: +k[3], close: +k[4] }));
+    } catch {}
+  }
   if (cfg.kraken) {
     try {
       const kMin = interval === "H4" ? 240 : interval === "H1" ? 60 : interval === "M5" ? 5 : 15;
-      const res = await fetchFast(buildUrl("api", "kraken.com", "/0/public/OHLC?pair=" + cfg.kraken + "&interval=" + kMin), 2500);
+      const res = await fetchFast(buildUrl("api", "kraken.com", "/0/public/OHLC?pair=" + cfg.kraken + "&interval=" + kMin), 2200);
       const json = await res.json();
       const k = json && json.result && Object.keys(json.result).find(x => x !== "last");
       if (k && Array.isArray(json.result[k])) return json.result[k].slice(-size).map(x => ({ open: +x[1], high: +x[2], low: +x[3], close: +x[4] }));
@@ -87,7 +104,7 @@ async function fetchCandles(sym, interval = "M15", size = 70, fallbackSpot = 0) 
   if (TD_KEY) {
     try {
       const tf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5min" : "15min";
-      const res = await fetchFast(buildUrl("api", "twelvedata.com", "/time_series?symbol=" + encodeURIComponent(cfg.td) + "&interval=" + tf + "&outputsize=" + size + "&apikey=" + TD_KEY), 2500);
+      const res = await fetchFast(buildUrl("api", "twelvedata.com", "/time_series?symbol=" + encodeURIComponent(cfg.td) + "&interval=" + tf + "&outputsize=" + size + "&apikey=" + TD_KEY), 2200);
       const data = await res.json();
       if (data && Array.isArray(data.values)) return data.values.reverse().map(c => ({ open: +c.open, high: +c.high, low: +c.low, close: +c.close }));
     } catch {}
@@ -157,10 +174,8 @@ export async function fetchTechIndicators(sym = "XAUUSD", tf = "M15", session = 
   const riskBuy = buyEntryMid - slBuy;
 
   const d = cfg.decimals;
-  return [
-    `DỮ LIỆU ĐA KHUNG (${key} - ${session}): Giá=${spotLive.toFixed(d)} | ATR_M15=${atr.toFixed(d)} | RSI_M5=${m5.rsi14.toFixed(1)}, RSI_M15=${m15.rsi14.toFixed(1)}`,
-    `EMA10/50 4 KHUNG: M5=${(m5.ema10 + offset).toFixed(d)}/${(m5.ema50 + offset).toFixed(d)} | M15=${(m15.ema10 + offset).toFixed(d)}/${(m15.ema50 + offset).toFixed(d)} | H1=${(h1.ema10 + offset).toFixed(d)}/${(h1.ema50 + offset).toFixed(d)} | H4=${(h4.ema10 + offset).toFixed(d)}/${(h4.ema50 + offset).toFixed(d)}`,
-    `BỘ THÔNG SỐ KÈO BÁN (SELL LIMIT) BẮT BUỘC DÙNG NẾU CHỌN BÁN: Entry="${sellEntryLow.toFixed(d)} - ${sellEntryHigh.toFixed(d)}" | SL="${slSell.toFixed(d)}" (cách Entry ${riskSell.toFixed(d)} giá, trên đỉnh Swing=${(hAbove[0] || slSell).toFixed(d)}) | TP1="${(sellEntryMid - riskSell * 1.2).toFixed(d)}" | TP2="${(sellEntryMid - riskSell * 2.0).toFixed(d)}" | TP3="${(sellEntryMid - riskSell * 3.0).toFixed(d)}"`,
-    `BỘ THÔNG SỐ KÈO MUA (MUA LIMIT) BẮT BUỘC DÙNG NẾU CHỌN MUA: Entry="${buyEntryLow.toFixed(d)} - ${buyEntryHigh.toFixed(d)}" | SL="${slBuy.toFixed(d)}" (cách Entry ${riskBuy.toFixed(d)} giá, dưới đáy Swing=${(lBelow[0] || slBuy).toFixed(d)}) | TP1="${(buyEntryMid + riskBuy * 1.2).toFixed(d)}" | TP2="${(buyEntryMid + riskBuy * 2.0).toFixed(d)}" | TP3="${(buyEntryMid + riskBuy * 3.0).toFixed(d)}"`
-  ].join("\n");
-}
+  const isSellTrend = h1.ema10 < h1.ema50 || m15.rsi14 >= 65;
+
+  // Trả về cả object fallback lẫn báo cáo text để App.jsx không bao giờ bị lỗi dù AI bận
+  return {
+    text: [
