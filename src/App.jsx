@@ -30,25 +30,20 @@ export default function App() {
       const p = await fetchLiveMarketPrice(sym);
       if (p) setPrice(p);
       return p;
-    } catch (e) {
-      return '';
-    }
-  }, new Array());
+    } catch { return ''; }
+  }, []);
 
   useEffect(() => {
     setSession(getSessionVN());
     setNote(getAutoDailyNewsVN().text);
     setOffset(getSavedOffset(symbol));
     loadPrice(symbol);
-  }, new Array(symbol, loadPrice));
+  }, [symbol, loadPrice]);
 
   const onOffsetInput = (val) => {
     const num = Number(val);
     setOffset(val);
-    if (!isNaN(num)) {
-      saveOffset(symbol, num);
-      loadPrice(symbol);
-    }
+    if (!isNaN(num)) { saveOffset(symbol, num); loadPrice(symbol); }
   };
 
   const onScan = async () => {
@@ -56,41 +51,46 @@ export default function App() {
     if (!rawKey) return setError('Thiếu VITE_GEMINI_API_KEY trên Vercel.');
     setLoading(true);
     setError('');
-
     try {
       const cur = (await loadPrice(symbol)) || price;
       if (!cur) throw new Error('Chưa lấy được giá trực tiếp từ sàn.');
       const tech = await fetchTechIndicators(symbol, tf, session);
       const clock = getTimeVN();
-
-      const prompt = new Array(
+      const prompt = [
         `Phân tích Sniper MT5 XM. Mã: ${symbol} | Giá: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note}.`,
         tech,
-        'QUY TẮC: 1. BUY thì SL < ENTRY < TP1 < TP2 < TP3; SELL thì SL > ENTRY > TP1 > TP2 > TP3. 2. ENTRY quanh vùng FVG/EMA10-50. 3. SL bắt buộc dùng đúng mốc SL SWING CỨNG đã quét ở trên. 4. TP1=1.2R, TP2=2.0R, TP3=3.0R.',
+        'QUY TẮC: 1. BUY thì SL < ENTRY < TP1 < TP2 < TP3; SELL thì SL > ENTRY > TP1 > TP2 > TP3. 2. ENTRY quanh vùng FVG/EMA10-50. 3. SL bắt buộc dùng đúng mốc SL_CỨNG_SELL hoặc SL_CỨNG_BUY đã quét Swing ở trên. 4. TP1=1.2R, TP2=2.0R, TP3=3.0R.',
         `CHỈ TRẢ VỀ JSON: {"action":"MUA LIMIT hoặc BÁN LIMIT","winRate":82,"entry":"vùng giá quanh ${cur}","sl":"mốc SL cứng","tp1":"mốc TP1","tp2":"mốc TP2","tp3":"mốc TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ...","reasons":["${session}: ...","Cấu trúc SL Swing: ...","ATR & RSI: ...","La bàn H4: ..."],"cancel":"Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh."}`
-      ).join('\n');
+      ].join('\n');
 
-      const host = new Array('generativelanguage', 'googleapis', 'com').join('.');
-      const models = new Array('gemini-2.5-flash', 'gemini-2.0-flash');
-      let out = '';
+      const host = ['generativelanguage', 'googleapis', 'com'].join('.');
+      const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+      let out = '', lastErr = '';
 
       for (const m of models) {
-        const res = await fetch(`https://${host}/v1beta/models/${m}:generateContent?key=${encodeURIComponent(rawKey.trim())}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: new Array({ parts: new Array({ text: prompt }) }),
-            generationConfig: { temperature: 0.25, maxOutputTokens: 800, responseMimeType: 'application/json' }
-          })
-        });
-        const jsonRes = await res.json();
-        if (res.ok) {
-          out = jsonRes.candidates && jsonRes.candidates.at(0) && jsonRes.candidates.at(0).content.parts.at(0).text || '';
-          if (out) break;
+        try {
+          const url = `https://${host}/v1beta/models/${m}:generateContent?key=${encodeURIComponent(rawKey.trim())}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.25, maxOutputTokens: 800, responseMimeType: 'application/json' }
+            })
+          });
+          const jsonRes = await res.json();
+          if (res.ok) {
+            out = jsonRes.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            if (out) break;
+          } else {
+            lastErr = jsonRes?.error?.message || `HTTP ${res.status}`;
+          }
+        } catch (err) {
+          lastErr = err.message;
         }
       }
-      if (!out) throw new Error('Máy chủ AI đang bận, thử lại sau vài giây.');
 
+      if (!out) throw new Error(`Lỗi Gemini API: ${lastErr || 'Thử lại sau vài giây.'}`);
       const parsed = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
       setData({
         action: parsed.action || 'CHỜ TÍN HIỆU',
@@ -102,12 +102,12 @@ export default function App() {
         tp3: parsed.tp3 || '---',
         rr: parsed.rr || '1 : 2.0',
         summary: parsed.summary || '',
-        reasons: Array.isArray(parsed.reasons) ? parsed.reasons : new Array(String(parsed.reasons || '')),
+        reasons: Array.isArray(parsed.reasons) ? parsed.reasons : [String(parsed.reasons || '')],
         cancel: parsed.cancel || 'Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh.',
         time: clock
       });
     } catch (e) {
-      setError(`Lỗi: ${e?.message || String(e)}`);
+      setError(`${e?.message || String(e)}`);
     } finally {
       setLoading(false);
     }
