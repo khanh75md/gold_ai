@@ -47,7 +47,7 @@ async function fetchSpot(key) {
   return 0;
 }
 
-async function fetchCandles(sym, interval = "M15", size = 55, fallbackSpot = 0) {
+async function fetchCandles(sym, interval = "M15", size = 50, fallbackSpot = 0) {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key];
   if (cfg.binance) {
     try {
@@ -93,7 +93,7 @@ export async function fetchLiveMarketPrice(sym = "XAUUSD") {
 export async function fetchTechIndicators(sym = "XAUUSD", tf = "M15", session = "Phiên Á", knownPrice = 0) {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key], offset = getSavedOffset(key);
   const rawSpot = knownPrice > 0 ? knownPrice - offset : await fetchSpot(key);
-  const all = await Promise.all(new Array(fetchCandles(key, "M5", 45, rawSpot), fetchCandles(key, "M15", 55, rawSpot), fetchCandles(key, "H1", 45, rawSpot), fetchCandles(key, "H4", 35, rawSpot)));
+  const all = await Promise.all(new Array(fetchCandles(key, "M5", 45, rawSpot), fetchCandles(key, "M15", 50, rawSpot), fetchCandles(key, "H1", 45, rawSpot), fetchCandles(key, "H4", 35, rawSpot)));
   const m5 = calcStats(all.at(0), cfg.minAtr * 0.6), m15 = calcStats(all.at(1), cfg.minAtr), h1 = calcStats(all.at(2), cfg.minAtr * 1.8), h4 = calcStats(all.at(3), cfg.minAtr * 3.0);
   const spotLive = knownPrice > 0 ? knownPrice : (rawSpot || m15.price) + offset, atr = m15.atr14;
   const vnHour = (new Date().getUTCHours() + 7) % 24, spreadBuf = cfg.baseSpread * (vnHour >= 4 && vnHour <= 8 ? 2.5 : 1.2), minSlDist = atr * 1.6 + spreadBuf;
@@ -115,13 +115,11 @@ export async function fetchTechIndicators(sym = "XAUUSD", tf = "M15", session = 
   if (slBuy % cfg.roundStep < atr * 0.35) slBuy -= atr * 0.45;
   const rBuy = bMid - slBuy, d = cfg.decimals, isSell = h1.ema10 < h1.ema50 || m15.rsi14 >= 65;
 
-  const entryStr = isSell ? `${sLow.toFixed(d)} - ${sHigh.toFixed(d)}` : `${bLow.toFixed(d)} - ${bHigh.toFixed(d)}`;
+  const entryStr = isSell ? sLow.toFixed(d) + " - " + sHigh.toFixed(d) : bLow.toFixed(d) + " - " + bHigh.toFixed(d);
   const slStr = isSell ? slSell.toFixed(d) : slBuy.toFixed(d);
   const tp1Str = isSell ? (sMid - rSell * 1.2).toFixed(d) : (bMid + rBuy * 1.2).toFixed(d);
   const tp2Str = isSell ? (sMid - rSell * 2.0).toFixed(d) : (bMid + rBuy * 2.0).toFixed(d);
   const tp3Str = isSell ? (sMid - rSell * 3.0).toFixed(d) : (bMid + rBuy * 3.0).toFixed(d);
   const fvgTxt = isSell ? (fvgS ? fvgS.low.toFixed(d) + "-" + fvgS.high.toFixed(d) : "EMA10/50") : (fvgB ? fvgB.low.toFixed(d) + "-" + fvgB.high.toFixed(d) : "EMA10/50");
 
-  const text = `DỮ LIỆU (${key} - ${session}): Giá=${spotLive.toFixed(d)} | ATR=${atr.toFixed(d)} | RSI=${m5.rsi14.toFixed(1)}/${m15.rsi14.toFixed(1)} | FVG=${fvgTxt} | EMA10/50 H1=${(h1.ema10 + offset).toFixed(d)}/${(h1.ema50 + offset).toFixed(d)}, H4=${(h4.ema10 + offset).toFixed(d)}/${(h4.ema50 + offset).toFixed(d)}\nBỘ THÔNG SỐ KÈO BÁN: Entry="${sLow.toFixed(d)} - ${sHigh.toFixed(d)}" | SL="${slSell.toFixed(d)}" | TP1="${(sMid - rSell * 1.2).toFixed(d)}" | TP2="${(sMid - rSell * 2.0).toFixed(d)}" | TP3="${(sMid - rSell * 3.0).toFixed(d)}"\nBỘ THÔNG SỐ KÈO MUA: Entry="${bLow.toFixed(d)} - ${bHigh.toFixed(d)}" | SL="${slBuy.toFixed(d)}" | TP1="${(bMid + rBuy * 1.2).toFixed(d)}" | TP2="${(bMid + rBuy * 2.0).toFixed(d)}" | TP3="${(bMid + rBuy * 3.0).toFixed(d)}"`;
-  const fallbackSignal = {
-    action: isSell ? "BÁN LIMIT" : "MUA LIMIT", winRate: 83, entry: entryStr, sl: slStr, tp1: tp1Str, tp2: tp2Str, tp3: tp3Str, rr: "1 : 2.0",
+  const text = "DỮ LIỆU (" + key + " - " + session + "): Giá=" + spotLive.toFixed(d) + " | ATR=" + atr.toFixed(d) + " | RSI=" + m5.rsi14.toFixed(1) + "/" + m15.rsi14.toFixed(1) + " | FVG=" + fvgTxt + " | EMA10/50 H1=" + (h1.ema10 + offset).toFixed(d) + "/" + (h1.ema50 + offset).toFixed(d) + ", H4=" + (h4.ema10 + offset).toFixed(d) + "/" + (h4.ema50 + offset).toFixed(d) + "\nBỘ THÔNG SỐ KÈO BÁN: Entry=\"" + sLow.toFixed(d) + " - " + sHigh.toFixed(d) + "\" | SL=\"" + slSell.toFixed(d) + "\" | TP1=\"" + (sMid - rSell * 1.2).toFixed(d) + "\" | TP2=\"" + (sMid - rSell * 2.0).toFixed(d) + "\" | TP3=\"" + (sMid - rSell * 3.0).toFixed(d) + "\"\nBỘ THÔNG SỐ KÈO MUA: Entry=\"" + bLow.toFixed(d) + " - " + bHigh.toFixed(d) + "\" | SL=\"" + slBuy.toFixed(d) + "\" | TP1=\"" + (bMid + rBuy * 1.2).toFixed(d) + "\" | TP2=\"" + (bMid + rBuy * 2.0).toFixed(d) + "\" | TP3=\"" + (bMid + rBuy * 3.0).toFixed(d) + "\"";
