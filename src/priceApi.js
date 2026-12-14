@@ -47,21 +47,13 @@ async function fetchSpot(key) {
   return 0;
 }
 
-async function fetchCandles(sym, interval = "M15", size = 65, fallbackSpot = 0) {
+async function fetchCandles(sym, interval = "M15", size = 60, fallbackSpot = 0) {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key];
   if (cfg.binance) {
     try {
       const bTf = interval === "H4" ? "4h" : interval === "H1" ? "1h" : interval === "M5" ? "5m" : "15m";
       const res = await fetchFast(buildUrl("api", "binance.com", "/api/v3/klines?symbol=" + cfg.binance + "&interval=" + bTf + "&limit=" + size), 2200), data = await res.json();
       if (Array.isArray(data) && data.length > 10) return data.map(k => ({ open: +k.at(1), high: +k.at(2), low: +k.at(3), close: +k.at(4) }));
-    } catch {}
-  }
-  if (cfg.kraken) {
-    try {
-      const kMin = interval === "H4" ? 240 : interval === "H1" ? 60 : interval === "M5" ? 5 : 15;
-      const res = await fetchFast(buildUrl("api", "kraken.com", "/0/public/OHLC?pair=" + cfg.kraken + "&interval=" + kMin), 2200), json = await res.json();
-      const k = json && json.result && Object.keys(json.result).find(x => x !== "last");
-      if (k && Array.isArray(json.result[k])) return json.result[k].slice(-size).map(x => ({ open: +x.at(1), high: +x.at(2), low: +x.at(3), close: +x.at(4) }));
     } catch {}
   }
   const spot = fallbackSpot || (await fetchSpot(key));
@@ -95,7 +87,7 @@ export async function fetchLiveMarketPrice(sym = "XAUUSD") {
 export async function fetchTechIndicators(sym = "XAUUSD", tf = "M15", session = "Phiên Á", knownPrice = 0) {
   const key = normSym(sym), cfg = SYMBOLS_CONFIG[key], offset = getSavedOffset(key);
   const rawSpot = knownPrice > 0 ? knownPrice - offset : await fetchSpot(key);
-  const all = await Promise.all(new Array(fetchCandles(key, "M5", 50, rawSpot), fetchCandles(key, "M15", 65, rawSpot), fetchCandles(key, "H1", 50, rawSpot), fetchCandles(key, "H4", 40, rawSpot)));
+  const all = await Promise.all(new Array(fetchCandles(key, "M5", 50, rawSpot), fetchCandles(key, "M15", 60, rawSpot), fetchCandles(key, "H1", 50, rawSpot), fetchCandles(key, "H4", 40, rawSpot)));
   const m5 = calcStats(all.at(0), cfg.minAtr * 0.6), m15 = calcStats(all.at(1), cfg.minAtr), h1 = calcStats(all.at(2), cfg.minAtr * 1.8), h4 = calcStats(all.at(3), cfg.minAtr * 3.0);
   const spotLive = knownPrice > 0 ? knownPrice : (rawSpot || m15.price) + offset, atr = m15.atr14;
   const vnHour = (new Date().getUTCHours() + 7) % 24, spreadBuf = cfg.baseSpread * (vnHour >= 4 && vnHour <= 8 ? 2.5 : 1.2), minSlDist = atr * 1.6 + spreadBuf;
@@ -113,4 +105,7 @@ export async function fetchTechIndicators(sym = "XAUUSD", tf = "M15", session = 
   if (slBuy % cfg.roundStep < atr * 0.35) slBuy -= atr * 0.45;
   const rBuy = bMid - slBuy, d = cfg.decimals, isSell = h1.ema10 < h1.ema50 || m15.rsi14 >= 65;
 
-  const text = `DỮ LIỆU 4 KHUNG (${key} - ${session}): Giá=${spotLive.toFixed(d)} | ATR_M15=${atr.toFixed(d)} | RSI_M5/M15=${m5.rsi14.toFixed(1)}/${m15.rsi14.toFixed(1)} | EMA10/50 M5=${(m5.ema10 + offset).toFixed(d)}/${(m5.ema50 + offset).toFixed(d)}, M15=${(m15.ema10 + offset).toFixed(d)}/${(m15.ema50 + offset).toFixed(d)}, H1=${(h1.ema10 + offset).toFixed(d)}/${(h1.ema50 + offset).toFixed(d)}, H4=${(h4.ema10 + offset).toFixed(d)}/${(h4.ema50 + offset).toFixed(d)}\nBỘ THÔNG SỐ KÈO BÁN (SELL LIMIT) BẮT BUỘC DÙNG NẾU CHỌN BÁN: Entry="${sLow.toFixed(d)} - ${sHigh.toFixed(d)}" | SL="${slSell.toFixed(d)}" | TP1="${(sMid - rSell * 1.2).toFixed(d)}" | TP2="${(sMid - rSell * 2.0).toFixed(d)}" | TP3="${(sMid - rSell * 3.0).toFixed(d)}"\nBỘ THÔNG SỐ KÈO MUA (MUA LIMIT) BẮT BUỘC DÙNG NẾU CHỌN MUA: Entry="${bLow.toFixed(d)} - ${bHigh.toFixed(d)}" | SL="${slBuy.toFixed(d)}" | TP1="${(bMid + rBuy * 1.2).toFixed(d)}" | TP2="${(bMid + rBuy * 2.0).toFixed(d)}" | TP3="${(bMid + rBuy * 3.0).toFixed(d)}"`;
+  const text = `DỮ LIỆU (${key} - ${session}): Giá=${spotLive.toFixed(d)} | ATR=${atr.toFixed(d)} | RSI=${m5.rsi14.toFixed(1)}/${m15.rsi14.toFixed(1)} | EMA10/50 M5=${(m5.ema10 + offset).toFixed(d)}/${(m5.ema50 + offset).toFixed(d)}, M15=${(m15.ema10 + offset).toFixed(d)}/${(m15.ema50 + offset).toFixed(d)}, H1=${(h1.ema10 + offset).toFixed(d)}/${(h1.ema50 + offset).toFixed(d)}, H4=${(h4.ema10 + offset).toFixed(d)}/${(h4.ema50 + offset).toFixed(d)}\nBỘ THÔNG SỐ KÈO BÁN: Entry="${sLow.toFixed(d)} - ${sHigh.toFixed(d)}" | SL="${slSell.toFixed(d)}" | TP1="${(sMid - rSell * 1.2).toFixed(d)}" | TP2="${(sMid - rSell * 2.0).toFixed(d)}" | TP3="${(sMid - rSell * 3.0).toFixed(d)}"\nBỘ THÔNG SỐ KÈO MUA: Entry="${bLow.toFixed(d)} - ${bHigh.toFixed(d)}" | SL="${slBuy.toFixed(d)}" | TP1="${(bMid + rBuy * 1.2).toFixed(d)}" | TP2="${(bMid + rBuy * 2.0).toFixed(d)}" | TP3="${(bMid + rBuy * 3.0).toFixed(d)}"`;
+  const fallbackSignal = { action: isSell ? "BÁN LIMIT" : "MUA LIMIT", winRate: 81, entry: isSell ? `${sLow.toFixed(d)} - ${sHigh.toFixed(d)}` : `${bLow.toFixed(d)} - ${bHigh.toFixed(d)}`, sl: isSell ? slSell.toFixed(d) : slBuy.toFixed(d), tp1: isSell ? (sMid - rSell * 1.2).toFixed(d) : (bMid + rBuy * 1.2).toFixed(d), tp2: isSell ? (sMid - rSell * 2.0).toFixed(d) : (bMid + rBuy * 2.0).toFixed(d), tp3: isSell ? (sMid - rSell * 3.0).toFixed(d) : (bMid + rBuy * 3.0).toFixed(d), rr: "1 : 2.0", summary: `Kiểu SCALPING (${key}): Ưu tiên ${isSell ? "BÁN LIMIT" : "MUA LIMIT"} thuận EMA10/50 H1.`, reasons: new Array(`${session}: ATR=${atr.toFixed(d)}, RSI=${m15.rsi14.toFixed(1)}.`, `SL Swing: Đặt sau đỉnh/đáy H1-M15.`, `Đa khung M5-H1: EMA10/50 M15 ${(m15.ema10 + offset).toFixed(d)}/${(m15.ema50 + offset).toFixed(d)}.`, `La bàn H4: EMA10/50 H4 ${(h4.ema10 + offset).toFixed(d)}/${(h4.ema50 + offset).toFixed(d)}.`), cancel: "Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh." };
+  return { text, fallbackSignal };
+}
