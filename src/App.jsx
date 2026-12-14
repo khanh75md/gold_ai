@@ -62,15 +62,14 @@ export default function App() {
         tech,
         'QUY TẮC BẮT BUỘC:',
         '1. Dựa vào EMA10/50 H1, H4 và RSI_M15 để chọn đúng 1 hướng: BÁN LIMIT hoặc MUA LIMIT.',
-        '2. SAO CHÉP NGUYÊN VĂN 100% CÁC CON SỐ Entry, SL, TP1, TP2, TP3 TỪ "BỘ THÔNG SỐ KÈO BÁN" (nếu chọn Bán) HOẶC "BỘ THÔNG SỐ KÈO MUA" (nếu chọn Mua) Ở TRÊN. Tuyệt đối không tự ý thay đổi hay làm tròn lại bất kỳ con số nào.',
-        '3. Giải thích lý do kỹ thuật khớp với các con số đã sao chép.',
-        `CHỈ TRẢ VỀ JSON THUẦN TÚY: {"action":"BÁN LIMIT hoặc MUA LIMIT","winRate":82,"entry":"sao chép Entry","sl":"sao chép SL","tp1":"sao chép TP1","tp2":"sao chép TP2","tp3":"sao chép TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ...","reasons":["${session}: ...","Cấu trúc SL Swing: ...","ATR & RSI: ...","La bàn H4: ..."],"cancel":"Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh."}`
+        '2. SAO CHÉP NGUYÊN VĂN 100% CÁC CON SỐ Entry, SL, TP1, TP2, TP3 TỪ "BỘ THÔNG SỐ KÈO BÁN" (nếu chọn Bán) HOẶC "BỘ THÔNG SỐ KÈO MUA" (nếu chọn Mua) Ở TRÊN. Tuyệt đối không tự ý thay đổi.',
+        '3. Viết ngắn gọn súc tích.',
+        `CHỈ TRẢ VỀ JSON: {"action":"BÁN LIMIT hoặc MUA LIMIT","winRate":82,"entry":"sao chép Entry","sl":"sao chép SL","tp1":"sao chép TP1","tp2":"sao chép TP2","tp3":"sao chép TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ...","reasons":["${session}: ...","Cấu trúc SL Swing: ...","ATR & RSI: ...","La bàn H4: ..."],"cancel":"Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh."}`
       ].join('\n');
 
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
       const keyParam = encodeURIComponent(rawKey.trim());
-
-      let candidateModels = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+      let candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash'];
       try {
         const listRes = await fetch(`https://${host}/v1beta/models?key=${keyParam}`);
         const listJson = await listRes.json();
@@ -79,7 +78,7 @@ export default function App() {
             .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && m.name.includes('gemini'))
             .map(m => m.name.replace('models/', ''))
             .sort((a, b) => (b.includes('flash') ? 1 : 0) - (a.includes('flash') ? 1 : 0));
-          if (valid.length) candidateModels = valid.slice(0, 4);
+          if (valid.length) candidateModels = valid.slice(0, 3);
         }
       } catch {}
 
@@ -87,18 +86,20 @@ export default function App() {
       for (const m of candidateModels) {
         try {
           const url = `https://${host}/v1beta/models/${m}:generateContent?key=${keyParam}`;
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.1, maxOutputTokens: 900 }
-            })
-          });
+          const payload = {
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 2048,
+              responseMimeType: 'application/json',
+              ...(m.includes('2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+            }
+          };
+          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
           const jsonRes = await res.json();
           if (res.ok) {
             out = jsonRes.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            if (out) break;
+            if (out && out.includes('}')) break;
           } else {
             lastErr = jsonRes?.error?.message || `HTTP ${res.status}`;
           }
@@ -106,7 +107,10 @@ export default function App() {
       }
 
       if (!out) throw new Error(`Lỗi Gemini API: ${lastErr || 'Thử lại sau vài giây.'}`);
-      const parsed = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
+      const sIdx = out.indexOf('{'), eIdx = out.lastIndexOf('}');
+      if (sIdx === -1 || eIdx === -1 || eIdx <= sIdx) throw new Error('AI trả về thiếu dữ liệu, vui lòng bấm quét lại.');
+      const parsed = JSON.parse(out.slice(sIdx, eIdx + 1));
+
       setData({
         action: parsed.action || 'CHỜ TÍN HIỆU',
         winRate: Number(parsed.winRate) || 75,
