@@ -26,11 +26,7 @@ export default function App() {
   const [error, setError] = useState('');
 
   const loadPrice = useCallback(async (sym) => {
-    try {
-      const p = await fetchLiveMarketPrice(sym);
-      if (p) setPrice(p);
-      return p;
-    } catch { return ''; }
+    try { const p = await fetchLiveMarketPrice(sym); if (p) setPrice(p); return p; } catch { return ''; }
   }, []);
 
   useEffect(() => {
@@ -54,76 +50,44 @@ export default function App() {
     try {
       const cur = (await loadPrice(symbol)) || price;
       if (!cur) throw new Error('Chưa lấy được giá trực tiếp từ sàn.');
-      const tech = await fetchTechIndicators(symbol, tf, session);
+      const techObj = await fetchTechIndicators(symbol, tf, session, Number(cur));
+      const techText = typeof techObj === 'string' ? techObj : techObj.text;
       const clock = getTimeVN();
 
       const prompt = [
         `Phân tích Sniper MT5 XM. Mã: ${symbol} | Giá: ${cur} | Khung: ${tf} | Giờ VN: ${clock} (${session}) | Tin: ${note}.`,
-        tech,
-        'QUY TẮC BẮT BUỘC:',
-        '1. Dựa vào EMA10/50 H1, H4 và RSI_M15 để chọn đúng 1 hướng: BÁN LIMIT hoặc MUA LIMIT.',
-        '2. SAO CHÉP NGUYÊN VĂN 100% CÁC CON SỐ Entry, SL, TP1, TP2, TP3 TỪ "BỘ THÔNG SỐ KÈO BÁN" (nếu chọn Bán) HOẶC "BỘ THÔNG SỐ KÈO MUA" (nếu chọn Mua) Ở TRÊN. Tuyệt đối không tự ý thay đổi.',
-        '3. Viết ngắn gọn súc tích.',
+        techText,
+        'QUY TẮC: 1. Chọn BÁN LIMIT hoặc MUA LIMIT. 2. SAO CHÉP NGUYÊN VĂN 100% Entry, SL, TP1, TP2, TP3 từ BỘ THÔNG SỐ tương ứng ở trên. 3. Viết ngắn gọn.',
         `CHỈ TRẢ VỀ JSON: {"action":"BÁN LIMIT hoặc MUA LIMIT","winRate":82,"entry":"sao chép Entry","sl":"sao chép SL","tp1":"sao chép TP1","tp2":"sao chép TP2","tp3":"sao chép TP3","rr":"1 : 2.0","summary":"Kiểu SCALPING (${symbol}): ...","reasons":["${session}: ...","Cấu trúc SL Swing: ...","ATR & RSI: ...","La bàn H4: ..."],"cancel":"Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh."}`
       ].join('\n');
 
       const host = ['generativelanguage', 'googleapis', 'com'].join('.');
       const keyParam = encodeURIComponent(rawKey.trim());
-      let candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-      try {
-        const listRes = await fetch(`https://${host}/v1beta/models?key=${keyParam}`);
-        const listJson = await listRes.json();
-        if (listJson && Array.isArray(listJson.models)) {
-          const valid = listJson.models
-            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && m.name.includes('gemini'))
-            .map(m => m.name.replace('models/', ''))
-            .sort((a, b) => (b.includes('flash') ? 1 : 0) - (a.includes('flash') ? 1 : 0));
-          if (valid.length) candidateModels = valid.slice(0, 3);
-        }
-      } catch {}
+      const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+      let out = '';
 
-      let out = '', lastErr = '';
-      for (const m of candidateModels) {
+      for (const m of models) {
         try {
           const url = `https://${host}/v1beta/models/${m}:generateContent?key=${keyParam}`;
-          const payload = {
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 2048,
-              responseMimeType: 'application/json',
-              ...(m.includes('2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {})
-            }
-          };
-          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 2048 } }) });
           const jsonRes = await res.json();
-          if (res.ok) {
-            out = jsonRes.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            if (out && out.includes('}')) break;
-          } else {
-            lastErr = jsonRes?.error?.message || `HTTP ${res.status}`;
-          }
-        } catch (err) { lastErr = err.message; }
+          if (res.ok) { out = jsonRes.candidates?.[0]?.content?.parts?.[0]?.text || ''; if (out && out.includes('}')) break; }
+        } catch {}
       }
 
-      if (!out) throw new Error(`Lỗi Gemini API: ${lastErr || 'Thử lại sau vài giây.'}`);
-      const sIdx = out.indexOf('{'), eIdx = out.lastIndexOf('}');
-      if (sIdx === -1 || eIdx === -1 || eIdx <= sIdx) throw new Error('AI trả về thiếu dữ liệu, vui lòng bấm quét lại.');
-      const parsed = JSON.parse(out.slice(sIdx, eIdx + 1));
+      let parsed = null;
+      if (out && out.includes('{') && out.includes('}')) {
+        try { parsed = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); } catch {}
+      }
+      if (!parsed && techObj && techObj.fallbackSignal) parsed = techObj.fallbackSignal;
+      if (!parsed) throw new Error('Máy chủ AI đang bận, thử lại sau vài giây.');
 
       setData({
-        action: parsed.action || 'CHỜ TÍN HIỆU',
-        winRate: Number(parsed.winRate) || 75,
-        entry: parsed.entry || cur,
-        sl: parsed.sl || '---',
-        tp1: parsed.tp1 || '---',
-        tp2: parsed.tp2 || '---',
-        tp3: parsed.tp3 || '---',
-        rr: parsed.rr || '1 : 2.0',
-        summary: parsed.summary || '',
+        action: parsed.action || 'CHỜ TÍN HIỆU', winRate: Number(parsed.winRate) || 78, entry: parsed.entry || cur,
+        sl: parsed.sl || '---', tp1: parsed.tp1 || '---', tp2: parsed.tp2 || '---', tp3: parsed.tp3 || '---',
+        rr: parsed.rr || '1 : 2.0', summary: parsed.summary || '',
         reasons: Array.isArray(parsed.reasons) ? parsed.reasons : [String(parsed.reasons || '')],
-        cancel: parsed.cancel || 'Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh.',
-        time: clock
+        cancel: parsed.cancel || 'Chạm TP1 hoặc sau 60p chưa khớp thì hủy lệnh.', time: clock
       });
     } catch (e) { setError(`${e?.message || String(e)}`); }
     finally { setLoading(false); }
